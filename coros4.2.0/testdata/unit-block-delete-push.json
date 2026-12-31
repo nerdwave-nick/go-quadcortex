@@ -1,0 +1,19 @@
+{
+  "name": "unit-block-delete-push",
+  "description": "Block removed on the unit, pushed without request_id: Grid DELETE chains{row 2, models{column 6}}. Device trailer bytes 6-7 are opaque.",
+  "evidence": "cc-interaction-dump-with-cortex-control-manual-only.pcap, t=44.145 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "0114c008021a085a062a0228067002010000000000060000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 1,
+    "message": "cortex_protobuf_v2.GridMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0600"
+  },
+  "payload_hex": "08021a085a062a0228067002",
+  "message_text": "action:DELETE preset:{chains:{models:{column:6} row:2}}"
+}

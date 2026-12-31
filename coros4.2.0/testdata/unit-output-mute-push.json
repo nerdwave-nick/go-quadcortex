@@ -1,0 +1,19 @@
+{
+  "name": "unit-output-mute-push",
+  "description": "Row output muted on the unit, pushed without request_id: Grid UPDATE output_control parameter 2 = 1 on row 3.",
+  "evidence": "cc-interaction-dump-with-cortex-control-manual-only.pcap, t=27.412 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "011dc008011a115a0f4a0b12092a05150000803f30027003010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 1,
+    "message": "cortex_protobuf_v2.GridMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "08011a115a0f4a0b12092a05150000803f30027003",
+  "message_text": "action:UPDATE preset:{chains:{output_control:{params:{param_values:{float_value:1} index:2}} row:3}}"
+}

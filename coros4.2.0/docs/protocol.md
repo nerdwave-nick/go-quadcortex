@@ -31,8 +31,9 @@ Evidence is cited in brackets:
   the named message type. Times are seconds after the first HID report of the
   capture.
 - **[E2 disable 13.333 → Grid]** is the same for the qcbypass session traces.
-- **[E3 18.649 → Grid]** is the same for the second Cortex Control capture.
-  Times there count from that session's first HID report.
+- **[E3 18.649 → Grid]** is the same for the second Cortex Control capture,
+  and **[E4 16.086 ← Scene]** for the third. Times count from each session's
+  first HID report.
 - **[S Message.field]** is a fact from the recovered schemas in
   [`../schema`](../schema).
 - **[E1 statistics]** is a count over every HID transfer in the capture, and
@@ -56,7 +57,7 @@ In scope:
 - connecting, keeping a session alive and disconnecting;
 - reading the state a client needs (identity, loaded preset, scene, unsaved
   changes, live preset content, I/O settings);
-- pushes a client must tolerate;
+- pushes a client must tolerate, including changes made on the unit;
 - the operations in Section 9.
 
 Out of scope:
@@ -331,6 +332,12 @@ here].
 - Replies to `READ`s without a `request_id` carry none
   [E1 3.287 ← SetlistPosition].
 - Pushes not caused by a request carry none, e.g. [E1 11.277 ← PresetDirty].
+  That includes every message reporting a change made on the unit itself
+  (Section 8.1). In E4, not a single device message after the connect phase
+  carried a `request_id`.
+- **A client tells its own changes from changes made elsewhere by the
+  `request_id`.** An echo of its write carries that write's `request_id`. A
+  change made on the unit carries none.
 - A host announcement without a `request_id` got a reply with an explicit
   `request_id` 0 [E2 disable 0.010 ← Version].
 - `ResetCommsBuffersMessage` is the exception: its reply repeats the
@@ -388,6 +395,10 @@ Within a run of writes to the same parameter (a dragged control):
   [E1 44.962 ← Grid].
 - A bypass write that changed nothing got no echo at all
   [E2 output 11.663 → Grid] (Section 9.3).
+
+Changes made on the unit produce the same `UndoRedo`, `Grid`, `PresetDirty`
+shape without `request_id`, or sometimes only `Grid` and `PresetDirty`
+(Section 8.1).
 
 A client MUST NOT require an echo, an `UndoRedo` or a `PresetDirty` per
 write. It MAY treat an echo carrying its `request_id` as confirmation. When
@@ -489,8 +500,8 @@ A client SHOULD NOT:
 
 ### 6.5 Disconnect
 
-Cortex Control, the same in both captures [E1 102.421–102.839,
-E3 59.157–59.579]:
+Cortex Control, the same in all three captures [E1 102.421–102.839,
+E3 59.157–59.579, E4 49.149–49.491]:
 1. `IOMeter` `DELETE`.
 2. `GridModelMeter` `DELETE` row -1 column -1, in E1 after a `DELETE` for
    its selected block (row 2, column 7).
@@ -626,8 +637,29 @@ Meter subscriptions:
   removes every grid meter [E1 102.432 →].
 - Without subscriptions the device sends no meter traffic [E2].
 
-**Not observed: pushes caused by actions on the unit itself.** No scene,
-preset or bypass change made on the device was captured (Section 11).
+### 8.1 Changes made on the unit
+
+In E4, Cortex Control was connected but idle: after connecting it sent only
+`KeepAlive`, `SystemTimeSync` and `CloudLogin`. Meanwhile the owner operated
+the unit directly. **The device pushed every change it made, all without
+`request_id`**, in the same shapes as the replies to host writes (Section 9):
+
+| Change on the unit | What the device pushed | Evidence |
+|---|---|---|
+| block bypass (two shapes) | `Grid` `UPDATE` `bypass{row 3, colBypass{column 7, sceneBypass{…}}}`, then `PresetDirty`, with no `UndoRedo`. Once instead: `UndoRedo`, then `Grid`, then `PresetDirty`. The evidence doesn't show what decides the shape. | [E4 10.659 ←, 10.772 ←, 12.166 ←, 12.277 ←]; [E4 22.288–22.415 ←] |
+| scene switch | `Scene` `UPDATE` `selected_scene` N. Within about 80 ms, `Grid` `UPDATE`s with only the values that differ in the new scene (here: parameters of row 0 columns 3 and 4, and the bypass of row 0 column 4). Then a `Grid` with each row's `input_control` `sidechain_source_flag`. The device pushes the scene's differences, not a full preset. | [E4 16.086–16.265 ←, 17.794–17.935 ←] |
+| row output mute and unmute | `UndoRedo`, then `Grid` `UPDATE` `chains{row 3, output_control{params{index 2, float_value 1}}}`, then `PresetDirty` `is_dirty:true`. Later the same with value 0, and a clean `PresetDirty`. This confirms 1 = muted independently of Cortex Control. | [E4 27.410–28.034 ←]; [E4 29.957–30.576 ←] |
+| block added (row 2, column 6) | `UndoRedo`. Then `Grid` `UPDATE` with the complete model (hash 16005, every parameter) and that cell's `bypass` entries. Then a `Grid` with parameter metadata (`dynamic_steps`), a sidechain update, and `PresetDirty`. | [E4 39.498 ←, 40.066–40.071 ←] |
+| block removed (row 2, column 6) | `UndoRedo`, then `Grid` `DELETE` `chains{row 2, models{column 6}}`. Then `Grid` updates clearing the cell's parameters and resetting its bypass to `sceneBypass{}`, a sidechain update, and `PresetDirty`. | [E4 43.583 ←, 44.145–44.151 ←] |
+
+**Preset changes made on the unit were not observed in E4.** It isn't
+confirmed whether one was performed. No `SetlistPosition`, `RecallPreset` or
+`ModelPreset` arrived during the session.
+
+A client that tracks state SHOULD:
+- apply these pushes to its copy of the live preset;
+- re-read the state (Section 7) after a reconnect, and whenever a push
+  arrives that it can't apply.
 
 ## 9. Operations
 
@@ -646,6 +678,9 @@ Device:
   parameter and every bypass that differs [E1 22.638–22.642 ←];
 - then pushes a `Grid` sidechain flag update without `request_id`
   [E1 22.742 ←].
+
+A scene switch on the unit produces the same `Scene` and `Grid` pushes,
+without `request_id` (Section 8.1).
 
 Cortex Control sent a `GridModelMeter` `DELETE` for its selected block first.
 That is a UI detail a client doesn't need.
@@ -766,6 +801,8 @@ Evidence:
   [E3 33.931 ← PresetDirty].
 - Parameter 2 was 0 in every stored row (Section 7.5).
 - E1 holds the same pair of writes [E1 82.768 →, 85.652 →].
+- Muting and unmuting on the unit itself pushed the same values, 1 and then
+  0 [E4 27.412 ←, 29.959 ←].
 
 Device: acknowledges as in Section 5.4, with `UndoRedo` and an echo within
 45 ms [E3 32.211 ←, 32.213 ←].
@@ -819,13 +856,13 @@ A client SHOULD:
 
 ## 11. Open questions
 
-1. **Changes made on the unit.** Footswitch or touchscreen changes to scene,
-   preset or bypass during a session were not captured. In E3 the owner made
-   such changes, but before Cortex Control connected: the first 67 s of that
-   capture contain no HID session. So E3 says nothing about pushes during a
-   session. Whether the device pushes `Scene`, `SetlistPosition`,
-   `RecallPreset` or `Grid` messages for them, and in what shape, is unknown.
-   A client tracking state needs this. Until it's known, it has to poll.
+1. **Preset changes made on the unit.** E4 shows that bypass, scene, row
+   output mute, block add and block removal changes made on the unit are
+   pushed during a session (Section 8.1). A preset change made on the unit was
+   not observed, and it isn't confirmed whether one was performed. E3 holds no
+   information either, because its on-unit changes happened before Cortex
+   Control connected. Also open: why one bypass change on the unit came with
+   an `UndoRedo` and others without one.
 2. **Input mute polarity.** Section 9.8 identifies row `input_control`
    parameter 1 as the input mute, but which value means muted is unconfirmed.
    Rows 0 and 1 of the stored presets hold 0 for this parameter: either those
@@ -871,6 +908,7 @@ A client SHOULD:
 | S | `../schema/descriptors.binpb` and the `.proto` renderings, recovered from Cortex Control 4.2.0 with `tools/qcschema` | message and field definitions |
 | E1 | USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 driving the unit on CorOS 4.2.0, about 103 s, 2026-12-31 | The owner bypassed and enabled a block, switched scene G and back, added, edited and removed a block, recalled two presets back and forth, then edited and muted a row output. |
 | E3 | second USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 on the same unit, 2026-12-31, one session of about 65 s | The owner bypassed and enabled a block, muted and unmuted their microphone input (row 2), dragged and reset a row 2 input control, muted and unmuted row 3's output, then disconnected. On-device changes made before the session aren't visible. |
+| E4 | third USB capture (Linux usbmon, pcap) of the same unit, 2026-12-31, one Cortex Control session of about 49 s | Cortex Control connected and stayed idle (only `KeepAlive`, `SystemTimeSync` and `CloudLogin` after connecting). The owner operated the unit directly: toggled a block's bypass, switched scenes, muted and unmuted a row output, added and removed a block. |
 | E2 | `-trace` logs of four qcbypass sessions against the same unit, 2026-12-31: `disable`, `enable`, a status check, and an `enable` on an enabled block (`output`) | device behaviour toward a non-Cortex-Control host |
 
 The captures contain the unit's identity and the owner's library, so they are

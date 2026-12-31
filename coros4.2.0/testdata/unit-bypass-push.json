@@ -1,0 +1,19 @@
+{
+  "name": "unit-bypass-push",
+  "description": "Block bypass toggled on the unit, pushed without request_id: Grid UPDATE bypass row 3 column 7 sceneBypass{bypass:true}. A client tells this from the echo of its own write by the missing request_id.",
+  "evidence": "cc-interaction-dump-with-cortex-control-manual-only.pcap, t=12.166 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "0119c008011a0d92010a0a060a0208011007100301000000000018bc0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 1,
+    "message": "cortex_protobuf_v2.GridMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "18bc"
+  },
+  "payload_hex": "08011a0d92010a0a060a02080110071003",
+  "message_text": "action:UPDATE preset:{bypass:{colBypass:{sceneBypass:{bypass:true} column:7} row:3}}"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "unit-scene-push",
+  "description": "Scene switch made on the unit, pushed without request_id: Scene UPDATE selected_scene 6. The scene's differing values follow as Grid pushes (protocol.md 8.1).",
+  "evidence": "cc-interaction-dump-with-cortex-control-manual-only.pcap, t=16.086 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "010cc0080118060d0000000000a4cd000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 13,
+    "message": "cortex_protobuf_v2.SceneMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "a4cd"
+  },
+  "payload_hex": "08011806",
+  "message_text": "action:UPDATE selected_scene:6"
+}

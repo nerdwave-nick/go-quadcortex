@@ -1,7 +1,7 @@
 # Protocol fixtures (CorOS 4.2.0)
 
 Frames for tests, taken from the evidence behind
-[`../docs/protocol.md`](../docs/protocol.md) (both Cortex Control captures).
+[`../docs/protocol.md`](../docs/protocol.md) (the Cortex Control captures).
 Each file is one frame:
 
 ```json
@@ -48,6 +48,7 @@ Each file is one frame:
 | `grid-output-control-write` | row output mute (parameter 2 = 1) |
 | `grid-input-control-write`, `undoredo-ack`, `grid-input-control-echo`, `presetdirty-dirty-push` | input mute candidate and the complete write acknowledgement: `UndoRedo`, echo, `PresetDirty` |
 | `connection-false`, `connection-false-echo` | disconnect |
+| `unit-scene-push`, `unit-bypass-push`, `unit-output-mute-push`, `unit-block-delete-push` | changes made on the unit, pushed without `request_id` |
 | `setlist-position-recall-reencoded` | preset recall (setlist name replaced) |
 | `recallpreset-gzip-reencoded` | gzip flag, ten-report device frame (synthetic preset) |
 | `license-encrypted-reencoded` | encrypted flag (payload zeroed) |
