@@ -49,6 +49,7 @@ Each file is one frame:
 | `grid-input-control-write`, `undoredo-ack`, `grid-input-control-echo`, `presetdirty-dirty-push` | input mute candidate and the complete write acknowledgement: `UndoRedo`, echo, `PresetDirty` |
 | `connection-false`, `connection-false-echo` | disconnect |
 | `unit-scene-push`, `unit-bypass-push`, `unit-output-mute-push`, `unit-block-delete-push` | changes made on the unit, pushed without `request_id` |
+| `unit-preset-switch-setlistposition-reencoded` | preset switch made on the unit (setlist path replaced) |
 | `setlist-position-recall-reencoded` | preset recall (setlist name replaced) |
 | `recallpreset-gzip-reencoded` | gzip flag, ten-report device frame (synthetic preset) |
 | `license-encrypted-reencoded` | encrypted flag (payload zeroed) |

@@ -32,8 +32,8 @@ Evidence is cited in brackets:
   capture.
 - **[E2 disable 13.333 → Grid]** is the same for the qcbypass session traces.
 - **[E3 18.649 → Grid]** is the same for the second Cortex Control capture,
-  and **[E4 16.086 ← Scene]** for the third. Times count from each session's
-  first HID report.
+  **[E4 16.086 ← Scene]** for the third and **[E5 8.690 ← RecallPreset]** for
+  the fourth. Times count from each session's first HID report.
 - **[S Message.field]** is a fact from the recovered schemas in
   [`../schema`](../schema).
 - **[E1 statistics]** is a count over every HID transfer in the capture, and
@@ -133,13 +133,26 @@ report, and MUST NOT resend it. Any other transfer error is a real failure.
 Input reports arrive as interrupt IN transfers on endpoint 0x81, one report
 per transfer [E1 statistics].
 
-### 2.5 One host at a time
+### 2.5 Sharing the device with another host
 
-Every reply goes to whichever host reads the interrupt endpoint. On Linux,
-several processes can open the same hidraw node, and each receives every
-input report. A client SHOULD make sure no other program (in particular
-Cortex Control) talks to the device during its session. It SHOULD offer a
-way to release the device on request.
+Whether a client can run next to Cortex Control on the same device is
+untested. The evidence shows these risks:
+
+- **Colliding request IDs.** Cortex Control numbers its requests from 1 and
+  starts again at 1 after it connects (Section 5.2). A second host counting
+  from 1 as well would produce replies that both hosts take for their own.
+- **Resets.** Cortex Control opens every session with `ResetCommsBuffers`
+  (Section 6.1). What that does to another host's session is unknown.
+- **Shared input.** On Linux, several processes can open the same hidraw
+  node, and each receives every input report. Every reply and push reaches
+  every reader.
+
+A client:
+- SHOULD draw its request IDs from a base far above Cortex Control's range
+  (for example from 2³² upwards);
+- MUST tolerate replies and echoes it didn't ask for;
+- SHOULD offer a way to release the device on request, so Cortex Control can
+  be used without the two overlapping.
 
 ## 3. Framing
 
@@ -479,11 +492,15 @@ A client SHOULD NOT:
 - send `License`, `CloudLogin` or `CloudProduct` messages;
 - subscribe to meters it doesn't display (Section 8).
 
-> Not yet observed: this exact minimal sequence. Both observed sequences
-> included a long `READ` burst after `Connection`. The minimal sequence needs
-> confirming on hardware before release. If the device turns out to need the
-> burst, a client should send Cortex Control's `READ` burst from Section 6.1,
-> without the encrypted and cloud messages.
+> Unverified: this minimal sequence has not been observed on hardware. Both
+> observed sequences followed `Connection` with a long `READ` burst.
+
+A client SHOULD support two connect variants, so a hardware check can show
+which one the device needs:
+- the minimal sequence above;
+- the minimal sequence followed by Cortex Control's `READ` burst from
+  Section 6.1, without `License`, `CloudLogin`, `CloudProduct` and the `File`
+  and `RecentsFavorites` listings.
 
 ### 6.4 Keepalive
 
@@ -500,8 +517,8 @@ A client SHOULD NOT:
 
 ### 6.5 Disconnect
 
-Cortex Control, the same in all three captures [E1 102.421–102.839,
-E3 59.157–59.579, E4 49.149–49.491]:
+Cortex Control, the same in all four captures [E1 102.421–102.839,
+E3 59.157–59.579, E4 49.149–49.491, E5 17.311–17.688]:
 1. `IOMeter` `DELETE`.
 2. `GridModelMeter` `DELETE` row -1 column -1, in E1 after a `DELETE` for
    its selected block (row 2, column 7).
@@ -639,9 +656,9 @@ Meter subscriptions:
 
 ### 8.1 Changes made on the unit
 
-In E4, Cortex Control was connected but idle: after connecting it sent only
-`KeepAlive`, `SystemTimeSync` and `CloudLogin`. Meanwhile the owner operated
-the unit directly. **The device pushed every change it made, all without
+In E4 and E5, Cortex Control was connected but idle: after connecting it
+sent only `KeepAlive`, `SystemTimeSync` and `CloudLogin`. Meanwhile the owner
+operated the unit directly. **The device pushed every change it made, all without
 `request_id`**, in the same shapes as the replies to host writes (Section 9):
 
 | Change on the unit | What the device pushed | Evidence |
@@ -650,11 +667,14 @@ the unit directly. **The device pushed every change it made, all without
 | scene switch | `Scene` `UPDATE` `selected_scene` N. Within about 80 ms, `Grid` `UPDATE`s with only the values that differ in the new scene (here: parameters of row 0 columns 3 and 4, and the bypass of row 0 column 4). Then a `Grid` with each row's `input_control` `sidechain_source_flag`. The device pushes the scene's differences, not a full preset. | [E4 16.086–16.265 ←, 17.794–17.935 ←] |
 | row output mute and unmute | `UndoRedo`, then `Grid` `UPDATE` `chains{row 3, output_control{params{index 2, float_value 1}}}`, then `PresetDirty` `is_dirty:true`. Later the same with value 0, and a clean `PresetDirty`. This confirms 1 = muted independently of Cortex Control. | [E4 27.410–28.034 ←]; [E4 29.957–30.576 ←] |
 | block added (row 2, column 6) | `UndoRedo`. Then `Grid` `UPDATE` with the complete model (hash 16005, every parameter) and that cell's `bypass` entries. Then a `Grid` with parameter metadata (`dynamic_steps`), a sidechain update, and `PresetDirty`. | [E4 39.498 ←, 40.066–40.071 ←] |
+| preset switch (position 0 → 1 → 0 in one setlist) | `UndoRedo`. About 1.1–1.2 s later: `RecallPreset` `UPDATE` with the complete new preset (gzip-flagged), a `Grid` with row 0's `out_portid`, `Scene` `UPDATE` with the preset's default scene, `RecentsFavorites` (`DELETE` plus add of the recalled preset), `SetlistPosition` `UPDATE` with `folder_key`, `position` and `is_factory:false`, then a sidechain update. No `PresetDirty` push followed. The same shape as a host-requested recall (Section 9.2). | [E5 7.493 ←, 8.690–8.694 ←]; [E5 10.946 ←, 12.013–12.017 ←] |
 | block removed (row 2, column 6) | `UndoRedo`, then `Grid` `DELETE` `chains{row 2, models{column 6}}`. Then `Grid` updates clearing the cell's parameters and resetting its bypass to `sceneBypass{}`, a sidechain update, and `PresetDirty`. | [E4 43.583 ←, 44.145–44.151 ←] |
 
-**Preset changes made on the unit were not observed in E4.** It isn't
-confirmed whether one was performed. No `SetlistPosition`, `RecallPreset` or
-`ModelPreset` arrived during the session.
+Every kind of change made on the unit that was tried arrived as a push:
+preset, scene, bypass, row output mute, block add and block removal.
+Parameter values arrived as part of scene switches. A direct parameter edit
+on the unit (turning a knob) was not captured. A client can track these
+kinds of change from pushes alone, without polling.
 
 A client that tracks state SHOULD:
 - apply these pushes to its copy of the live preset;
@@ -707,6 +727,9 @@ The preset before the first recall had unsaved changes
 ([E1 3.287 ← PresetDirty] `is_dirty:true`), and the device recalled without
 asking. Whether unsaved changes survive a recall was not checked. A client
 SHOULD check `PresetDirty` first and let its user decide.
+
+A preset switch on the unit produces the same pushes without `request_id`,
+and without the trailing `PresetDirty` (Section 8.1).
 
 Recalling a factory preset (`is_factory:true`) was not observed.
 
@@ -856,13 +879,14 @@ A client SHOULD:
 
 ## 11. Open questions
 
-1. **Preset changes made on the unit.** E4 shows that bypass, scene, row
-   output mute, block add and block removal changes made on the unit are
-   pushed during a session (Section 8.1). A preset change made on the unit was
-   not observed, and it isn't confirmed whether one was performed. E3 holds no
-   information either, because its on-unit changes happened before Cortex
-   Control connected. Also open: why one bypass change on the unit came with
-   an `UndoRedo` and others without one.
+1. **Changes made on the unit (mostly answered).** E4 and E5 show that preset,
+   scene, bypass, row output mute, block add and block removal changes made
+   on the unit are pushed during a session, without `request_id`
+   (Section 8.1). Only these kinds of change were observed. Still open:
+   - direct parameter edits on the unit;
+   - other edits (routing, I/O settings, global settings);
+   - why one bypass change on the unit came with an `UndoRedo` and others
+     without one.
 2. **Input mute polarity.** Section 9.8 identifies row `input_control`
    parameter 1 as the input mute, but which value means muted is unconfirmed.
    Rows 0 and 1 of the stored presets hold 0 for this parameter: either those
@@ -909,6 +933,7 @@ A client SHOULD:
 | E1 | USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 driving the unit on CorOS 4.2.0, about 103 s, 2026-12-31 | The owner bypassed and enabled a block, switched scene G and back, added, edited and removed a block, recalled two presets back and forth, then edited and muted a row output. |
 | E3 | second USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 on the same unit, 2026-12-31, one session of about 65 s | The owner bypassed and enabled a block, muted and unmuted their microphone input (row 2), dragged and reset a row 2 input control, muted and unmuted row 3's output, then disconnected. On-device changes made before the session aren't visible. |
 | E4 | third USB capture (Linux usbmon, pcap) of the same unit, 2026-12-31, one Cortex Control session of about 49 s | Cortex Control connected and stayed idle (only `KeepAlive`, `SystemTimeSync` and `CloudLogin` after connecting). The owner operated the unit directly: toggled a block's bypass, switched scenes, muted and unmuted a row output, added and removed a block. |
+| E5 | fourth USB capture (Linux usbmon, pcap) of the same unit, 2026-12-31, one Cortex Control session of about 18 s | Cortex Control connected and stayed idle. The owner switched presets on the unit, position 0 → 1 → 0 in one setlist. |
 | E2 | `-trace` logs of four qcbypass sessions against the same unit, 2026-12-31: `disable`, `enable`, a status check, and an `enable` on an enabled block (`output`) | device behaviour toward a non-Cortex-Control host |
 
 The captures contain the unit's identity and the owner's library, so they are

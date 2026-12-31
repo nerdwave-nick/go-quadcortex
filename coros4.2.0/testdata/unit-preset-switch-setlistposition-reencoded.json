@@ -1,0 +1,19 @@
+{
+  "name": "unit-preset-switch-setlistposition-reencoded",
+  "description": "Preset switched on the unit, pushed without request_id: SetlistPosition UPDATE with the new zero-based position. Re-encoded from the push at cc-interaction-dump-with-cortex-control-manual-only-preset-switch.pcap t=8.694 s with the setlist path replaced by a placeholder; other fields and the trailer bytes 6-7 are as captured.",
+  "evidence": "re-encoded with go-quadcortex framing; see description",
+  "re_encoded": true,
+  "direction": "device_to_host",
+  "reports": [
+    "0131c008011a212f6d656469612f70342f507265736574732f4578616d706c65205365746c69737420012800020000000000f1bc0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 2,
+    "message": "cortex_protobuf_v2.SetlistPositionMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "f1bc"
+  },
+  "payload_hex": "08011a212f6d656469612f70342f507265736574732f4578616d706c65205365746c69737420012800",
+  "message_text": "action:UPDATE folder_key:\"/media/p4/Presets/Example Setlist\" position:1 is_factory:false"
+}
