@@ -50,9 +50,9 @@ type OpError struct {
 
 func (e *OpError) Error() string {
 	if e.RequestID != 0 {
-		return fmt.Sprintf("quadcortex: %s (request %d): %v", e.Op, e.RequestID, e.Err)
+		return fmt.Sprintf("%s (request %d): %v", e.Op, e.RequestID, e.Err)
 	}
-	return fmt.Sprintf("quadcortex: %s: %v", e.Op, e.Err)
+	return fmt.Sprintf("%s: %v", e.Op, e.Err)
 }
 
 func (e *OpError) Unwrap() error { return e.Err }
