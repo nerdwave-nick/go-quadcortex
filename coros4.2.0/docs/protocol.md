@@ -35,7 +35,8 @@ Evidence is cited in brackets:
   **[E4 16.086 ← Scene]** for the third and **[E5 8.690 ← RecallPreset]** for
   the fourth. Times count from each session's first HID report.
 - **[E6 cc 0.454 ←]** is the same for the `qc -trace` runs of this
-  repository's client, named by their connect variant or flags.
+  repository's client, named by their connect variant or flags, and
+  **[E7 bypass]** for its write runs, named by command.
 - **[S Message.field]** is a fact from the recovered schemas in
   [`../schema`](../schema).
 - **[E1 statistics]** is a count over every HID transfer in the capture, and
@@ -709,6 +710,9 @@ Unless stated otherwise:
 
 ### 9.1 Switch scene
 
+**Confirmed on hardware with this repository's client [E7 scene]:** echoed
+5 ms after the write, read back as the new scene.
+
 Request: `Scene` `UPDATE` `selected_scene` N (0–7) [E1 22.565 →, 26.420 →].
 
 Device:
@@ -753,6 +757,10 @@ and without the trailing `PresetDirty` (Section 8.1).
 Recalling a factory preset (`is_factory:true`) was not observed.
 
 ### 9.3 Bypass or enable a block
+
+**Confirmed on hardware with this repository's client [E7 bypass]:** echoed
+23–40 ms after the write, with `request_id`s from 2^32 and from 1 alike,
+followed by the `PresetDirty` push.
 
 Request: `Grid` `UPDATE` with
 `preset{bypass{row R, colBypass{column C, sceneBypass{bypass B}}}}`
@@ -830,6 +838,9 @@ Device, about 0.56 s later:
 
 ### 9.7 Mute or unmute a row's output
 
+**Confirmed on hardware with this repository's client [E7 mute]:** echoed
+25 ms after the write, and the unit showed the row output muted.
+
 Request: `Grid` `UPDATE` with
 `preset{chains{row R, output_control{params{index 2,
 param_values{float_value V}}}}}`. The `output_control` model carries no
@@ -850,6 +861,10 @@ Device: acknowledges as in Section 5.4, with `UndoRedo` and an echo within
 45 ms [E3 32.211 ←, 32.213 ←].
 
 ### 9.8 Switch a row input's noise gate
+
+**Confirmed on hardware with this repository's client [E7 gate]:** V = 0
+turned row 2's noise gate off on the unit, V = 1 back on; echoed 24 ms
+after the write.
 
 Request: `Grid` `UPDATE` with
 `preset{chains{row R, input_control{params{index 1,
@@ -907,9 +922,7 @@ A client SHOULD:
    - other edits (routing, I/O settings, global settings);
    - why one bypass change on the unit came with an `UndoRedo` and others
      without one.
-2. **Input noise gate.** Section 9.8's polarity rests on the owner's account
-   and the dirty flag. A hardware test that toggles the gate and reads the
-   preset back would make it direct evidence.
+2. **Input noise gate.** Settled by [E7 gate] (Section 9.8).
 3. **Other row control parameters.** `output_control` has five parameters
    and `input_control` five. Only output parameter 2 (mute) is settled, and
    input parameter 1 (noise gate). Output positions 0 and 1 look like
@@ -956,6 +969,7 @@ A client SHOULD:
 | E4 | third USB capture (Linux usbmon, pcap) of the same unit, 2026-12-31, one Cortex Control session of about 49 s | Cortex Control connected and stayed idle (only `KeepAlive`, `SystemTimeSync` and `CloudLogin` after connecting). The owner operated the unit directly: toggled a block's bypass, switched scenes, muted and unmuted a row output, added and removed a block. |
 | E5 | fourth USB capture (Linux usbmon, pcap) of the same unit, 2026-12-31, one Cortex Control session of about 18 s | Cortex Control connected and stayed idle. The owner switched presets on the unit, position 0 → 1 → 0 in one setlist. |
 | E6 | `qc -trace` runs of this repository's client against the same unit, 2026-12-31/2027-01-01: `minimal`, `burst` (both failed, Section 6.3), and `cc` with default request IDs, with `-request-id-base 1` and with `-read-ids on` (all connected); one `qc watch` session tracking on-unit bypass toggles and scene switches | client behaviour on hardware |
+| E7 | `qc -trace` write runs of this repository's client against the same unit, 2027-01-01: `scene G`/`H`, `bypass 2B/8 on`/`off` (also with `-request-id-base 1`), `mute 2B on`/`off`, `gate 2A off`/`on`, each confirmed on the unit's screen by the owner | client writes on hardware |
 | E2 | `-trace` logs of four qcbypass sessions against the same unit, 2026-12-31: `disable`, `enable`, a status check, and an `enable` on an enabled block (`output`) | device behaviour toward a non-Cortex-Control host |
 
 The captures contain the unit's identity and the owner's library, so they are
