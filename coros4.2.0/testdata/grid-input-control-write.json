@@ -1,6 +1,6 @@
 {
   "name": "grid-input-control-write",
-  "description": "Row input mute candidate: Grid UPDATE setting row 2's input_control parameter 1 to 0, sent when the owner muted the microphone input in Cortex Control. Likely 0 = muted, unconfirmed (protocol.md 9.8).",
+  "description": "Row input noise-gate switch: Grid UPDATE setting row 2's input_control parameter 1 to 0, sent when the owner disabled that input's noise gate in Cortex Control (1 enables it, see protocol.md 9.8). Single report, request_id 10.",
   "evidence": "cc-interaction-dump.pcap, t=18.649 s, host to device",
   "re_encoded": false,
   "direction": "host_to_device",
