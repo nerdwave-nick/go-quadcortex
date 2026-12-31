@@ -46,7 +46,7 @@ Each file is one frame:
 | `grid-model-params-multireport` | four-report host frame |
 | `cpuload-reply-multireport` | two-report device frame |
 | `grid-output-control-write` | row output mute (parameter 2 = 1) |
-| `grid-input-control-write`, `undoredo-ack`, `grid-input-control-echo`, `presetdirty-dirty-push` | input mute candidate and the complete write acknowledgement: `UndoRedo`, echo, `PresetDirty` |
+| `grid-input-control-write`, `undoredo-ack`, `grid-input-control-echo`, `presetdirty-dirty-push` | input noise-gate switch and the complete write acknowledgement: `UndoRedo`, echo, `PresetDirty` |
 | `connection-false`, `connection-false-echo` | disconnect |
 | `unit-scene-push`, `unit-bypass-push`, `unit-output-mute-push`, `unit-block-delete-push` | changes made on the unit, pushed without `request_id` |
 | `unit-preset-switch-setlistposition-reencoded` | preset switch made on the unit (setlist path replaced) |

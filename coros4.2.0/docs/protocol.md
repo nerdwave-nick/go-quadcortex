@@ -830,28 +830,29 @@ Evidence:
 Device: acknowledges as in Section 5.4, with `UndoRedo` and an echo within
 45 ms [E3 32.211 ←, 32.213 ←].
 
-### 9.8 Mute or unmute a row's input (candidate)
+### 9.8 Switch a row input's noise gate
 
 Request: `Grid` `UPDATE` with
 `preset{chains{row R, input_control{params{index 1,
 param_values{float_value V}}}}}`, with no `hash` and no `column`.
 
-The owner muted their microphone input (row 2) in Cortex Control. That
-wrote V = 0 [E3 18.649 →], then V = 1 [E3 21.087 →]. Each was acknowledged
-as in Section 5.4 [E3 18.671 ←, 18.674 ←, 21.110 ←, 21.112 ←].
+The owner disabled and then re-enabled the noise gate of row 2's input in
+Cortex Control (owner's account). That wrote V = 0 [E3 18.649 →], then V = 1
+[E3 21.087 →]. Each was acknowledged as in Section 5.4 [E3 18.671 ←,
+18.674 ←, 21.110 ←, 21.112 ←].
 
-The likely reading is **V = 0 mutes, V = 1 unmutes**:
-- the preset became dirty after the 0 [E3 19.303 ← PresetDirty];
-- it became clean after the 1 [E3 21.719 ← PresetDirty];
+**V = 1 enables the gate, V = 0 disables it:**
+- the owner's order was disable, then enable;
+- the preset became dirty after the 0 [E3 19.303 ← PresetDirty] and clean
+  again after the 1 [E3 21.719 ← PresetDirty];
 - every preset read in E1 stores 1 for row 2's `input_control` parameter 1
-  (hash 28000).
+  (hash 28000), the gate the owner normally keeps on. Rows 0 and 1 store 0,
+  consistent with their gates being off.
 
-Unconfirmed, because:
-- the order of the owner's actions hasn't been confirmed;
-- rows 0 and 1 of the same stored presets hold 0 for this parameter.
-
-A client MUST label this operation as unconfirmed until a hardware test
-settles which value silences the input.
+**There is no input mute.** On the Quad Cortex an input cannot be muted
+directly (owner's account), and no capture shows one. A client that wants
+to silence an input source mutes the output of the row the source runs
+through (Section 9.7).
 
 ### 9.9 Meter subscriptions
 
@@ -887,14 +888,12 @@ A client SHOULD:
    - other edits (routing, I/O settings, global settings);
    - why one bypass change on the unit came with an `UndoRedo` and others
      without one.
-2. **Input mute polarity.** Section 9.8 identifies row `input_control`
-   parameter 1 as the input mute, but which value means muted is unconfirmed.
-   Rows 0 and 1 of the stored presets hold 0 for this parameter: either those
-   inputs are muted in that preset, or the parameter means something else
-   there.
+2. **Input noise gate.** Section 9.8's polarity rests on the owner's account
+   and the dirty flag. A hardware test that toggles the gate and reads the
+   preset back would make it direct evidence.
 3. **Other row control parameters.** `output_control` has five parameters
    and `input_control` five. Only output parameter 2 (mute) is settled, and
-   input parameter 1 (mute candidate). Output positions 0 and 1 look like
+   input parameter 1 (noise gate). Output positions 0 and 1 look like
    level and pan, judging by their values. Input parameter 3 behaves like a
    control with default 0.5 [E3 23.232–24.962].
 4. **Output port mute.** `OutputPortSettings.mute` exists and reads false.
@@ -931,7 +930,7 @@ A client SHOULD:
 |---|---|---|
 | S | `../schema/descriptors.binpb` and the `.proto` renderings, recovered from Cortex Control 4.2.0 with `tools/qcschema` | message and field definitions |
 | E1 | USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 driving the unit on CorOS 4.2.0, about 103 s, 2026-12-31 | The owner bypassed and enabled a block, switched scene G and back, added, edited and removed a block, recalled two presets back and forth, then edited and muted a row output. |
-| E3 | second USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 on the same unit, 2026-12-31, one session of about 65 s | The owner bypassed and enabled a block, muted and unmuted their microphone input (row 2), dragged and reset a row 2 input control, muted and unmuted row 3's output, then disconnected. On-device changes made before the session aren't visible. |
+| E3 | second USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 on the same unit, 2026-12-31, one session of about 65 s | The owner bypassed and enabled a block, disabled and re-enabled the noise gate on row 2's input, dragged and reset another row 2 input control, muted and unmuted row 3's output, then disconnected. On-device changes made before the session aren't visible. |
 | E4 | third USB capture (Linux usbmon, pcap) of the same unit, 2026-12-31, one Cortex Control session of about 49 s | Cortex Control connected and stayed idle (only `KeepAlive`, `SystemTimeSync` and `CloudLogin` after connecting). The owner operated the unit directly: toggled a block's bypass, switched scenes, muted and unmuted a row output, added and removed a block. |
 | E5 | fourth USB capture (Linux usbmon, pcap) of the same unit, 2026-12-31, one Cortex Control session of about 18 s | Cortex Control connected and stayed idle. The owner switched presets on the unit, position 0 → 1 → 0 in one setlist. |
 | E2 | `-trace` logs of four qcbypass sessions against the same unit, 2026-12-31: `disable`, `enable`, a status check, and an `enable` on an enabled block (`output`) | device behaviour toward a non-Cortex-Control host |

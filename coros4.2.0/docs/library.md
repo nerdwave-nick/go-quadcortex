@@ -14,6 +14,9 @@ brief.
 - **Only proven operations.** The public API covers protocol.md Section 9
   and nothing else. An operation the protocol marks as unconfirmed is
   available, but its doc comment says so.
+- **No input mute.** The Quad Cortex can't mute an input directly
+  (protocol.md 9.8). Don't invent one: silencing a source is muting its
+  row's output, and mapping "my mic" to a row is the caller's business.
 - **State you can trust.** The client keeps the device's state current from
   the device's own pushes (protocol.md Section 8). Reading state is a cheap
   in-memory snapshot. A caller never has to poll for changes the device
@@ -96,7 +99,7 @@ err = dev.RecallPreset(ctx, quadcortex.PresetRef{Setlist: "/media/p4/Presets/My 
 err = dev.SetBypass(ctx, cell, true)
 err = dev.SetParameter(ctx, cell, index, 0.5)
 err = dev.SetOutputMuted(ctx, quadcortex.Row2B, true)
-err = dev.SetInputMuted(ctx, quadcortex.Row2A, true) // unconfirmed polarity, see protocol.md 9.8
+err = dev.SetNoiseGate(ctx, quadcortex.Row2A, true)  // the row input's noise gate, protocol.md 9.8
 err = dev.AddBlock(ctx, cell, modelHash)
 err = dev.RemoveBlock(ctx, cell)
 ```
@@ -165,7 +168,8 @@ of the library:
 
 - `qc`: a CLI for hardware checks and scripting. It covers status (identity,
   preset, scene, dirty, a cell), `scene [X]`, `preset <setlist> <pos>`,
-  `bypass <cell> on|off`, `mute in|out <row> on|off`, `watch` (events as JSON
+  `bypass <cell> on|off`, `mute <row> on|off` (row output), `gate <row> on|off`,
+  `watch` (events as JSON
   lines), with `-trace` to hex-dump reports and `-connect minimal|burst`. It's
   the tool for the hardware validation run, so it must print clearly what it
   sent, what came back, and whether the result matched.
