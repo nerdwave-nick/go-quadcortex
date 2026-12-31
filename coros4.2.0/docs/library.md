@@ -120,11 +120,9 @@ err = dev.RemoveBlock(ctx, cell)
 
 - `Connect(ctx, transport, ...Option)`. Useful options:
   - `WithAnnouncedVersion(string)`: default `"4.2.0"`;
-  - `WithConnectSequence(Minimal | WithReadBurst)`: the two variants of
-    protocol.md 6.3 (the minimal sequence alone, or followed by Cortex
-    Control's READ burst without the encrypted, cloud and listing messages).
-    The default is whichever the hardware check proves sufficient; until
-    then, `WithReadBurst`.
+  - `WithConnectSequence(...)`: Cortex Control's order (protocol.md 6.3) is
+    the default and the only one proven on hardware; other variants exist
+    for experiments only.
   - `WithRequestIDBase(uint64)`: where request IDs start. Default: a base
     from 2^32 upwards, far above anything Cortex Control uses (protocol.md
     2.5 and 5.2), so the two can coexist on one hidraw node if the device
@@ -170,7 +168,7 @@ of the library:
   preset, scene, dirty, a cell), `scene [X]`, `preset <setlist> <pos>`,
   `bypass <cell> on|off`, `mute <row> on|off` (row output), `gate <row> on|off`,
   `watch` (events as JSON
-  lines), with `-trace` to hex-dump reports and `-connect minimal|burst`. It's
+  lines), with `-trace` to hex-dump reports and `-connect cc|burst|minimal`. It's
   the tool for the hardware validation run, so it must print clearly what it
   sent, what came back, and whether the result matched.
 - `qcsniff`: decodes a Linux usbmon capture (pcap or pcapng, link types 220

@@ -34,6 +34,8 @@ Evidence is cited in brackets:
 - **[E3 18.649 → Grid]** is the same for the second Cortex Control capture,
   **[E4 16.086 ← Scene]** for the third and **[E5 8.690 ← RecallPreset]** for
   the fourth. Times count from each session's first HID report.
+- **[E6 cc 0.454 ←]** is the same for the `qc -trace` runs of this
+  repository's client, named by their connect variant or flags.
 - **[S Message.field]** is a fact from the recovered schemas in
   [`../schema`](../schema).
 - **[E1 statistics]** is a count over every HID transfer in the capture, and
@@ -474,33 +476,50 @@ The unencrypted `License` `READ` was answered with an encrypted frame
 
 ### 6.3 Client connect sequence
 
-A client MUST:
-1. Send `ResetCommsBuffers` with a fresh random `session_id` (32 lower-case
-   hex digits, as observed) and wait for the reply repeating it. On timeout
-   it MAY retry with a new `session_id`.
-2. Announce its version with `Version` `UPDATE`
-   `cortex_control_version:"4.2.0"` and a `request_id`, then wait for the
-   reply. It SHOULD treat `cortex_control_version_valid:false` or a missing
-   reply as a failed connection.
-3. Send `Connection` `connected:true` (field present, value true).
-4. Start sending `KeepAlive` (Section 6.4).
-
-It then reads the state it needs (Section 7).
+A client MUST connect in Cortex Control's order (Section 6.1), one step at a
+time, sending nothing but `KeepAlive` while it waits for a step's reply:
+1. `ResetCommsBuffers` with a fresh random `session_id` (32 lower-case hex
+   digits) and wait for the reply repeating it. On timeout it MAY retry with
+   a new `session_id`.
+2. `Version` `READ`, and wait for the identity (`Version` `UPDATE`, about
+   0.45 s, without `request_id`) [E6 cc 0.009 →, 0.454 ←].
+3. When the device sends its own `Version` `READ`, answer it with the
+   announcement `Version` `UPDATE` `cortex_control_version:"4.2.0"` and a
+   `request_id`, and wait for `cortex_control_version_valid`. It SHOULD treat
+   `false` or a missing reply as a failed connection.
+4. `CPULoad` `DELETE`, `Connection` `connected:false`, about 0.6 s later
+   `Connection` `connected:true` (field present). Start `KeepAlive`s
+   (Section 6.4).
+5. `ModelRepo` `READ`, and wait for its reply (about 0.85 s, multi-report).
+6. `ModuleStats` `READ` (the reply may be skipped), then Cortex Control's
+   `READ` burst from Section 6.1, without `License`, `CloudLogin`,
+   `CloudProduct` and the `File` and `RecentsFavorites` listings, and the
+   state reads it needs (Section 7).
 
 A client SHOULD NOT:
 - request `File` listings, or if it does, MUST set `omit_factory_content:true`;
 - send `License`, `CloudLogin` or `CloudProduct` messages;
 - subscribe to meters it doesn't display (Section 8).
 
-> Unverified: this minimal sequence has not been observed on hardware. Both
-> observed sequences followed `Connection` with a long `READ` burst.
+**Hardware results (E6).** This sequence connected every time, in about
+2.3 s to complete state [E6 cc, cc-id1, cc-readids]. Two other orders failed
+the same way: the device answered `ResetCommsBuffers`, an unsolicited version
+announcement and the identity `Version` `READ`, then **never answered any
+other request** for 10 s, although `KeepAlive`s kept flowing and every report
+was "delivered" (stalled, Section 2.3) [E6 minimal, burst]:
+- the announcement first, then `Connection` `connected:true`, then the
+  identity `Version` `READ` and the state `READ`s immediately after it;
+- the same followed by the full `READ` burst.
 
-A client SHOULD support two connect variants, so a hardware check can show
-which one the device needs:
-- the minimal sequence above;
-- the minimal sequence followed by Cortex Control's `READ` burst from
-  Section 6.1, without `License`, `CloudLogin`, `CloudProduct` and the `File`
-  and `RecentsFavorites` listings.
+Both failing orders sent requests while the device was still producing the
+identity, and neither answered the device's own `Version` `READ` before
+continuing. Which of the waits in steps 2 to 5 the device strictly needs was
+not isolated. A client that shortens the sequence MUST prove it on hardware.
+
+`READ`s were answered with or without `request_id`, and with `request_id`s
+from 2^32 upwards [E6 cc-readids]. A `READ` reply without a `request_id`
+(the identity, and every reply to a `READ` sent without one) matches the
+request by type.
 
 ### 6.4 Keepalive
 
@@ -917,10 +936,13 @@ A client SHOULD:
 9. **Keepalive timeout.** How long does the device wait without a
    `KeepAlive`, and what does it do then? What does
    `KeepAliveMessage.timeout` change?
-10. **Minimal connect sequence** (Section 6.3): does the device need the
-    connect `READ` burst?
-11. **The device's `Version` `READ`** (Section 7.1): is it a request the host
-    must answer, or an artifact?
+10. **Connect sequence** (Section 6.3): which of Cortex Control's waits does
+    the device strictly need? Answered in part: requests sent before the
+    identity reply and without answering the device's `Version` `READ` are
+    ignored [E6].
+11. **The device's `Version` `READ`** (Section 7.1): answering it with the
+    announcement is part of the only connect order that worked [E6]; whether
+    the answer itself is required was not isolated.
 12. **Encryption:** how `License` and `CloudLogin` payloads are encrypted.
     Deliberately out of scope.
 
@@ -933,6 +955,7 @@ A client SHOULD:
 | E3 | second USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 on the same unit, 2026-12-31, one session of about 65 s | The owner bypassed and enabled a block, disabled and re-enabled the noise gate on row 2's input, dragged and reset another row 2 input control, muted and unmuted row 3's output, then disconnected. On-device changes made before the session aren't visible. |
 | E4 | third USB capture (Linux usbmon, pcap) of the same unit, 2026-12-31, one Cortex Control session of about 49 s | Cortex Control connected and stayed idle (only `KeepAlive`, `SystemTimeSync` and `CloudLogin` after connecting). The owner operated the unit directly: toggled a block's bypass, switched scenes, muted and unmuted a row output, added and removed a block. |
 | E5 | fourth USB capture (Linux usbmon, pcap) of the same unit, 2026-12-31, one Cortex Control session of about 18 s | Cortex Control connected and stayed idle. The owner switched presets on the unit, position 0 → 1 → 0 in one setlist. |
+| E6 | `qc -trace` runs of this repository's client against the same unit, 2026-12-31/2027-01-01: `minimal`, `burst` (both failed, Section 6.3), and `cc` with default request IDs, with `-request-id-base 1` and with `-read-ids on` (all connected); one `qc watch` session tracking on-unit bypass toggles and scene switches | client behaviour on hardware |
 | E2 | `-trace` logs of four qcbypass sessions against the same unit, 2026-12-31: `disable`, `enable`, a status check, and an `enable` on an enabled block (`output`) | device behaviour toward a non-Cortex-Control host |
 
 The captures contain the unit's identity and the owner's library, so they are
