@@ -256,7 +256,11 @@ func Redact(m proto.Message) proto.Message {
 // request ID when present, then the remaining fields in compact text form.
 // Identifying fields are redacted. The text format is meant for people, not
 // for parsing.
-func Summary(t Type, m proto.Message) string {
+func Summary(t Type, m proto.Message) string { return Describe(t, m, true) }
+
+// Describe is Summary with redaction optional, for tools whose output stays
+// with the unit's owner.
+func Describe(t Type, m proto.Message, redact bool) string {
 	var sb strings.Builder
 	sb.WriteString(t.String())
 	if a, ok := Action(m); ok {
@@ -266,7 +270,10 @@ func Summary(t Type, m proto.Message) string {
 	if id, ok := RequestID(m); ok {
 		fmt.Fprintf(&sb, " request_id=%d", id)
 	}
-	rest := proto.Clone(Redact(m))
+	if redact {
+		m = Redact(m)
+	}
+	rest := proto.Clone(m)
 	rr := rest.ProtoReflect()
 	for _, name := range []protoreflect.Name{"action", "request_id"} {
 		if fd := rr.Descriptor().Fields().ByName(name); fd != nil {
