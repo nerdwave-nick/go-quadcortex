@@ -345,7 +345,8 @@ func (d *Device) Subscribe() (events <-chan Event, stop func()) {
 
 // Refresh re-reads the preset, scene, unsaved-changes flag and live preset
 // from the device and delivers events for whatever differs from the state the
-// client had.
+// client had. Those events carry OriginClient: the client can't tell who made
+// a change it learns about only by reading.
 func (d *Device) Refresh(ctx context.Context) error {
 	if err := d.lockOp(ctx); err != nil {
 		return &OpError{Op: "Refresh", Err: err}
