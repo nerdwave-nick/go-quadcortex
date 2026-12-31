@@ -1,0 +1,19 @@
+{
+  "name": "undoredo-ack",
+  "description": "First part of a write acknowledgement: UndoRedo UPDATE carrying the write's request_id (10) and the undo history.",
+  "evidence": "cc-interaction-dump.pcap, t=18.671 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "0122c00801100a1a14000000000000000000000000050500000000000015000000000010b70000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 21,
+    "message": "cortex_protobuf_v2.UndoRedoMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "10b7"
+  },
+  "payload_hex": "0801100a1a140000000000000000000000000505000000000000",
+  "message_text": "action:UPDATE request_id:10 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:5 undo_frames:5 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0 undo_frames:0"
+}

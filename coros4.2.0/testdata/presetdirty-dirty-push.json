@@ -1,0 +1,19 @@
+{
+  "name": "presetdirty-dirty-push",
+  "description": "Third part of the acknowledgement: unsolicited PresetDirty push with is_dirty true, no request_id.",
+  "evidence": "cc-interaction-dump.pcap, t=19.303 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "010cc0080118012200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 34,
+    "message": "cortex_protobuf_v2.PresetDirtyMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "08011801",
+  "message_text": "action:UPDATE is_dirty:true"
+}

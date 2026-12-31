@@ -1,6 +1,6 @@
 {
   "name": "grid-output-control-write",
-  "description": "Row output write: Grid UPDATE setting output_control parameter index 2 of row 3 to 1.0 (Nick's mute action in Cortex Control; which value means muted is unconfirmed).",
+  "description": "Row output mute: Grid UPDATE setting output_control parameter index 2 of row 3 to 1.0, which mutes the row's output (confirmed in the second capture; protocol.md 9.7).",
   "evidence": "qc-cc420.pcap, t=82.768 s, host to device",
   "re_encoded": false,
   "direction": "host_to_device",

@@ -1,0 +1,19 @@
+{
+  "name": "grid-input-control-echo",
+  "description": "Second part of the acknowledgement: the Grid echo of grid-input-control-write with request_id 10.",
+  "evidence": "cc-interaction-dump.pcap, t=18.674 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "011fc00801100a1a115a0f6a0b12092a05150000000030017002010000000000a0b50000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 1,
+    "message": "cortex_protobuf_v2.GridMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "a0b5"
+  },
+  "payload_hex": "0801100a1a115a0f6a0b12092a05150000000030017002",
+  "message_text": "action:UPDATE request_id:10 preset:{chains:{input_control:{params:{param_values:{float_value:0} index:1}} row:2}}"
+}

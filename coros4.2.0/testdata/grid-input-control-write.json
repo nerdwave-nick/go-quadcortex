@@ -1,0 +1,19 @@
+{
+  "name": "grid-input-control-write",
+  "description": "Row input mute candidate: Grid UPDATE setting row 2's input_control parameter 1 to 0, sent when the owner muted the microphone input in Cortex Control. Likely 0 = muted, unconfirmed (protocol.md 9.8).",
+  "evidence": "cc-interaction-dump.pcap, t=18.649 s, host to device",
+  "re_encoded": false,
+  "direction": "host_to_device",
+  "reports": [
+    "021fc00801100a1a115a0f6a0b12092a0515000000003001700201000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 1,
+    "message": "cortex_protobuf_v2.GridMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "0801100a1a115a0f6a0b12092a05150000000030017002",
+  "message_text": "action:UPDATE request_id:10 preset:{chains:{input_control:{params:{param_values:{float_value:0} index:1}} row:2}}"
+}
