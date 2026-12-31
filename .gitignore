@@ -7,3 +7,5 @@ trace-*.txt
 # Local build output and scratch
 /tools/*/bin/
 qcschema-out/
+/coros*/tools/qc/qc
+/coros*/tools/qcsniff/qcsniff
