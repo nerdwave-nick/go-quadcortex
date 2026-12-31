@@ -1,0 +1,9 @@
+# Hardware captures and traces contain unit-specific data (serial number,
+# preset names, session IDs). Keep them out of the repository.
+*.pcap
+*.pcapng
+trace-*.txt
+
+# Local build output and scratch
+/tools/*/bin/
+qcschema-out/
