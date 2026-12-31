@@ -1,0 +1,20 @@
+{
+  "name": "cpuload-reply-multireport",
+  "description": "Two-report device frame (FIRST then LAST): CPULoad reply to a subscription, echoing request_id 1.",
+  "evidence": "qc-cc420.pcap, t=2.218 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "017e40080110011dd9ae464222330a050dc40b933e0a050dcf48dc3e0a050d4901913d0a050d0000623e0a050d0708663e0a050d1dd3a73d0a050dbbef603d0a0022330a070d0060003f10010a070ddc79333e10010a000a000a000a070d94e61c3e10010a070d1dd3a73d10010a070dfc60863d1001223a0a070d5ce67d3d1001",
+    "017c800a070d2d10243d10010a070d2d10243d10010a070dd7d5163d10010a070dd942103d10010a070de9827a3d10010a000a0022410a070dbbef603d10010a070d120d493d10010a070de914933e10010a070da370fd3d10010a070d43bb763e10010a070ddedeb63d10010a000a070d407a9c3c10011a0000000000e7b40000"
+  ],
+  "trailer": {
+    "message_type": 26,
+    "message": "cortex_protobuf_v2.CPULoadMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "e7b4"
+  },
+  "payload_hex": "080110011dd9ae464222330a050dc40b933e0a050dcf48dc3e0a050d4901913d0a050d0000623e0a050d0708663e0a050d1dd3a73d0a050dbbef603d0a0022330a070d0060003f10010a070ddc79333e10010a000a000a000a070d94e61c3e10010a070d1dd3a73d10010a070dfc60863d1001223a0a070d5ce67d3d10010a070d2d10243d10010a070d2d10243d10010a070dd7d5163d10010a070dd942103d10010a070de9827a3d10010a000a0022410a070dbbef603d10010a070d120d493d10010a070de914933e10010a070da370fd3d10010a070d43bb763e10010a070ddedeb63d10010a000a070d407a9c3c1001",
+  "message_text": "action:UPDATE request_id:1 cpu_total_load:49.67075 chains:{columns:{cpu_load:0.28719914} columns:{cpu_load:0.430243} columns:{cpu_load:0.07080323} columns:{cpu_load:0.22070312} columns:{cpu_load:0.22464} columns:{cpu_load:0.081945635} columns:{cpu_load:0.054916125} columns:{}} chains:{columns:{cpu_load:0.50146484 is_on_core2:true} columns:{cpu_load:0.17526954 is_on_core2:true} columns:{} columns:{} columns:{} columns:{cpu_load:0.15322334 is_on_core2:true} columns:{cpu_load:0.081945635 is_on_core2:true} columns:{cpu_load:0.06561467 is_on_core2:true}} chains:{columns:{cpu_load:0.061987266 is_on_…"
+}

@@ -1,0 +1,18 @@
+{
+  "name": "license-encrypted-reencoded",
+  "description": "Encrypted frame: trailer message type 58 (License) with byte 4 set. Shaped like the host frame at qc-cc420.pcap t=2.217 s, whose 2-byte encrypted payload is replaced by zeros. Clients cannot decode encrypted payloads and should skip them.",
+  "evidence": "re-encoded with go-quadcortex framing; see description",
+  "re_encoded": true,
+  "direction": "host_to_device",
+  "reports": [
+    "020ac000003a000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 58,
+    "message": "cortex_protobuf_v2.LicenseMessage",
+    "encrypted": true,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "0000"
+}

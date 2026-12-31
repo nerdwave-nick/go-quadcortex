@@ -1,0 +1,19 @@
+{
+  "name": "grid-bypass-write",
+  "description": "Block bypass write: Grid UPDATE whose preset carries one Bypass entry (row 3) with one ColBypass (column 7) holding a single SceneBypass{bypass:true}.",
+  "evidence": "qc-cc420.pcap, t=17.209 s, host to device",
+  "re_encoded": false,
+  "direction": "host_to_device",
+  "reports": [
+    "021bc00801100a1a0d92010a0a060a020801100710030100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 1,
+    "message": "cortex_protobuf_v2.GridMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "0801100a1a0d92010a0a060a02080110071003",
+  "message_text": "action:UPDATE request_id:10 preset:{bypass:{colBypass:{sceneBypass:{bypass:true} column:7} row:3}}"
+}

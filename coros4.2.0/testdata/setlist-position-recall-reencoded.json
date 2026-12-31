@@ -1,0 +1,19 @@
+{
+  "name": "setlist-position-recall-reencoded",
+  "description": "Preset recall: SetlistPosition UPDATE naming a setlist folder and a zero-based position. Re-encoded from the frame at qc-cc420.pcap t=64.103 s with the setlist name replaced by a placeholder; every other field is as captured.",
+  "evidence": "re-encoded with go-quadcortex framing; see description",
+  "re_encoded": true,
+  "direction": "host_to_device",
+  "reports": [
+    "0233c00801102d1a212f6d656469612f70342f507265736574732f4578616d706c65205365746c697374200128000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 2,
+    "message": "cortex_protobuf_v2.SetlistPositionMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "0801102d1a212f6d656469612f70342f507265736574732f4578616d706c65205365746c69737420012800",
+  "message_text": "action:UPDATE request_id:45 folder_key:\"/media/p4/Presets/Example Setlist\" position:1 is_factory:false"
+}

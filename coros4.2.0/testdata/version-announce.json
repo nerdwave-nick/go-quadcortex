@@ -1,0 +1,19 @@
+{
+  "name": "version-announce",
+  "description": "Host announces its Cortex Control version (Version UPDATE with request_id).",
+  "evidence": "qc-cc420.pcap, t=0.513 s, host to device",
+  "re_encoded": false,
+  "direction": "host_to_device",
+  "reports": [
+    "0213c0080110025a05342e322e300a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 10,
+    "message": "cortex_protobuf_v2.VersionMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "080110025a05342e322e30",
+  "message_text": "action:UPDATE request_id:2 cortex_control_version:\"4.2.0\""
+}

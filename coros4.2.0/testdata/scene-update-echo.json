@@ -1,0 +1,19 @@
+{
+  "name": "scene-update-echo",
+  "description": "Device echo of scene-update. Per-scene parameter and bypass deltas follow as Grid pushes with the same request_id.",
+  "evidence": "qc-cc420.pcap, t=22.570 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "010ec00801100e18060d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 13,
+    "message": "cortex_protobuf_v2.SceneMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "0801100e1806",
+  "message_text": "action:UPDATE request_id:14 selected_scene:6"
+}

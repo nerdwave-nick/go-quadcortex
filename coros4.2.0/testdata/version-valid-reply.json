@@ -1,0 +1,19 @@
+{
+  "name": "version-valid-reply",
+  "description": "Device accepts the announced version: echoes request_id and sets cortex_control_version_valid.",
+  "evidence": "qc-cc420.pcap, t=0.522 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "010ec00801100270010a00000000005d3a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 10,
+    "message": "cortex_protobuf_v2.VersionMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "5d3a"
+  },
+  "payload_hex": "080110027001",
+  "message_text": "action:UPDATE request_id:2 cortex_control_version_valid:true"
+}

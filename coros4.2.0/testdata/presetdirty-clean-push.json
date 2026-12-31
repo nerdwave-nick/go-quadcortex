@@ -1,0 +1,19 @@
+{
+  "name": "presetdirty-clean-push",
+  "description": "Unsolicited PresetDirty push with is_dirty absent (false): the live preset matches the stored one again.",
+  "evidence": "qc-cc420.pcap, t=11.277 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "010ac0080122000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 34,
+    "message": "cortex_protobuf_v2.PresetDirtyMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "0801",
+  "message_text": "action:UPDATE"
+}

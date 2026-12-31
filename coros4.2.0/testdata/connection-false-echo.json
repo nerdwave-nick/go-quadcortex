@@ -1,0 +1,19 @@
+{
+  "name": "connection-false-echo",
+  "description": "Device echo of connection-false.",
+  "evidence": "qc-cc420.pcap, t=102.457 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "010ac0100031000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 49,
+    "message": "cortex_protobuf_v2.ConnectionMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "1000",
+  "message_text": "connected:false"
+}

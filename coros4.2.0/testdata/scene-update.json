@@ -1,0 +1,19 @@
+{
+  "name": "scene-update",
+  "description": "Scene switch to scene index 6 (G): Scene UPDATE with request_id and selected_scene.",
+  "evidence": "qc-cc420.pcap, t=22.565 s, host to device",
+  "re_encoded": false,
+  "direction": "host_to_device",
+  "reports": [
+    "020ec00801100e18060d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 13,
+    "message": "cortex_protobuf_v2.SceneMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "0801100e1806",
+  "message_text": "action:UPDATE request_id:14 selected_scene:6"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "grid-output-control-write",
+  "description": "Row output write: Grid UPDATE setting output_control parameter index 2 of row 3 to 1.0 (Nick's mute action in Cortex Control; which value means muted is unconfirmed).",
+  "evidence": "qc-cc420.pcap, t=82.768 s, host to device",
+  "re_encoded": false,
+  "direction": "host_to_device",
+  "reports": [
+    "021fc0080110321a115a0f4a0b12092a05150000803f3002700301000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 1,
+    "message": "cortex_protobuf_v2.GridMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "080110321a115a0f4a0b12092a05150000803f30027003",
+  "message_text": "action:UPDATE request_id:50 preset:{chains:{output_control:{params:{param_values:{float_value:1} index:2}} row:3}}"
+}

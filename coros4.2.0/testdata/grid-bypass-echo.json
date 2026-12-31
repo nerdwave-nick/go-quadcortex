@@ -1,0 +1,19 @@
+{
+  "name": "grid-bypass-echo",
+  "description": "Device echo of grid-bypass-write with the same request_id, sent because the bypass state changed.",
+  "evidence": "qc-cc420.pcap, t=17.232 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "011bc00801100a1a0d92010a0a060a02080110071003010000000000a9bb000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 1,
+    "message": "cortex_protobuf_v2.GridMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "a9bb"
+  },
+  "payload_hex": "0801100a1a0d92010a0a060a02080110071003",
+  "message_text": "action:UPDATE request_id:10 preset:{bypass:{colBypass:{sceneBypass:{bypass:true} column:7} row:3}}"
+}

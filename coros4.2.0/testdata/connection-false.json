@@ -1,0 +1,19 @@
+{
+  "name": "connection-false",
+  "description": "Disconnect: Connection with connected explicitly false.",
+  "evidence": "qc-cc420.pcap, t=102.442 s, host to device",
+  "re_encoded": false,
+  "direction": "host_to_device",
+  "reports": [
+    "020ac0100031000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 49,
+    "message": "cortex_protobuf_v2.ConnectionMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "1000",
+  "message_text": "connected:false"
+}

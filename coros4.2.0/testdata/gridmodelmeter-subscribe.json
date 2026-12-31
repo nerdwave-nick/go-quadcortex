@@ -1,0 +1,19 @@
+{
+  "name": "gridmodelmeter-subscribe",
+  "description": "Meter subscription for one grid row: GridModelMeter with default action CREATE (0, so absent), row 0, column -1.",
+  "evidence": "qc-cc420.pcap, t=5.176 s, host to device",
+  "re_encoded": false,
+  "direction": "host_to_device",
+  "reports": [
+    "0217c01002180020ffffffffffffffffff01250000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 37,
+    "message": "cortex_protobuf_v2.GridModelMeterMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "1002180020ffffffffffffffffff01",
+  "message_text": "request_id:2 row:0 column:-1"
+}

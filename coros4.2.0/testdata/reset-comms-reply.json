@@ -1,0 +1,19 @@
+{
+  "name": "reset-comms-reply",
+  "description": "Device reply to reset-comms-request: echoes session_id only, no request_id. Trailer bytes 6-7 are device-opaque.",
+  "evidence": "qc-cc420.pcap, t=0.011 s, device to host",
+  "re_encoded": false,
+  "direction": "device_to_host",
+  "reports": [
+    "012ac012206637383139636535306234353435363538623463323535303461666334303265340000000000ffbb000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 52,
+    "message": "cortex_protobuf_v2.ResetCommsBuffersMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "ffbb"
+  },
+  "payload_hex": "12206637383139636535306234353435363538623463323535303461666334303265",
+  "message_text": "session_id:\"f7819ce50b4545658b4c25504afc402e\""
+}

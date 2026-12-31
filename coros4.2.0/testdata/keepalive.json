@@ -1,0 +1,19 @@
+{
+  "name": "keepalive",
+  "description": "KeepAlive as sent about once per second: action UPDATE with an explicit request_id 0. The device never replies.",
+  "evidence": "qc-cc420.pcap, t=1.001 s, host to device",
+  "re_encoded": false,
+  "direction": "host_to_device",
+  "reports": [
+    "020cc0080110002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 32,
+    "message": "cortex_protobuf_v2.KeepAliveMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "08011000",
+  "message_text": "action:UPDATE request_id:0"
+}

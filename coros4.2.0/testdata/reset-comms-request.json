@@ -1,0 +1,19 @@
+{
+  "name": "reset-comms-request",
+  "description": "ResetCommsBuffers request that opens a session: request_id and a fresh random 32-hex-digit session_id.",
+  "evidence": "qc-cc420.pcap, t=0.000 s, host to device",
+  "re_encoded": false,
+  "direction": "host_to_device",
+  "reports": [
+    "022cc0080112206637383139636535306234353435363538623463323535303461666334303265340000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "trailer": {
+    "message_type": 52,
+    "message": "cortex_protobuf_v2.ResetCommsBuffersMessage",
+    "encrypted": false,
+    "gzip": false,
+    "opaque": "0000"
+  },
+  "payload_hex": "080112206637383139636535306234353435363538623463323535303461666334303265",
+  "message_text": "request_id:1 session_id:\"f7819ce50b4545658b4c25504afc402e\""
+}
