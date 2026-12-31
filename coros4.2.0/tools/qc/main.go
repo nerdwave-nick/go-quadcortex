@@ -111,6 +111,8 @@ Flags:
 type options struct {
 	device   string
 	connect  string
+	idBase   uint64
+	readIDs  string
 	trace    bool
 	yes      bool
 	settle   time.Duration
@@ -125,7 +127,9 @@ func run(ctx context.Context, args []string, e env) int {
 	fs.SetOutput(e.stderr)
 	var o options
 	fs.StringVar(&o.device, "device", "", "hidraw node, e.g. /dev/hidraw3 (default: find the unit)")
-	fs.StringVar(&o.connect, "connect", "burst", "connect sequence: burst or minimal (minimal is unconfirmed)")
+	fs.StringVar(&o.connect, "connect", "cc", "connect sequence: cc (Cortex Control's order), burst, or minimal")
+	fs.Uint64Var(&o.idBase, "request-id-base", quadcortex.DefaultRequestIDBase, "first request ID of writes (and of READs with -read-ids on)")
+	fs.StringVar(&o.readIDs, "read-ids", "off", "on: READs carry request IDs; off: none, as Cortex Control sends them")
 	fs.BoolVar(&o.trace, "trace", false, "hex-dump every report to stderr (contains the unit's serial number; don't publish)")
 	fs.BoolVar(&o.yes, "yes", false, "change the unit without asking")
 	fs.DurationVar(&o.settle, "settle", time.Second, "after a change, how long to keep listening before reading back")
@@ -159,12 +163,18 @@ func run(ctx context.Context, args []string, e env) int {
 	}
 	var seq quadcortex.ConnectSequence
 	switch o.connect {
+	case "cc":
+		seq = quadcortex.CortexControl
 	case "burst":
 		seq = quadcortex.WithReadBurst
 	case "minimal":
 		seq = quadcortex.Minimal
 	default:
-		fmt.Fprintf(e.stderr, "qc: -connect %q: want burst or minimal\n", o.connect)
+		fmt.Fprintf(e.stderr, "qc: -connect %q: want cc, burst or minimal\n", o.connect)
+		return exitUsage
+	}
+	if _, err := parseOnOff(o.readIDs); err != nil {
+		fmt.Fprintf(e.stderr, "qc: -read-ids %v\n", err)
 		return exitUsage
 	}
 	if cmd != "watch" {
@@ -366,16 +376,29 @@ func (c *cli) session(ctx context.Context, seq quadcortex.ConnectSequence, p *pl
 		trace = c.env.stderr
 	}
 	c.tap = newTap(t, trace)
+	readIDs, _ := parseOnOff(c.opts.readIDs)
 	opts := []quadcortex.Option{
 		quadcortex.WithConnectSequence(seq),
 		quadcortex.WithAnnouncedVersion(c.opts.announce),
+		quadcortex.WithRequestIDBase(c.opts.idBase),
+		quadcortex.WithReadRequestIDs(readIDs),
 	}
 	if c.opts.verbose {
 		opts = append(opts, quadcortex.WithLogger(slog.New(slog.NewTextHandler(c.env.stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))))
 	}
+	settings := fmt.Sprintf("connect=%v request-id-base=%d read-ids=%s", seq, c.opts.idBase, c.opts.readIDs)
 	dev, err := quadcortex.Connect(ctx, c.tap, opts...)
 	if err != nil {
 		t.Close()
+		var ce *quadcortex.ConnectError
+		if errors.As(err, &ce) {
+			fmt.Fprintf(c.env.stderr, "qc: connect failed [%s]\n", settings)
+			for _, done := range ce.Completed {
+				fmt.Fprintf(c.env.stderr, "qc:   ok      %s\n", done)
+			}
+			fmt.Fprintf(c.env.stderr, "qc:   FAILED  %s: %v\n", ce.Step, ce.Err)
+			return exitError
+		}
 		fmt.Fprintf(c.env.stderr, "qc: %v\n", err)
 		return exitError
 	}
@@ -386,7 +409,7 @@ func (c *cli) session(ctx context.Context, seq quadcortex.ConnectSequence, p *pl
 		}
 	}()
 	id := dev.Identity()
-	fmt.Fprintf(c.env.stderr, "qc: connected to %q (%s), CorOS %s, on %s [connect=%v]\n", id.Name, id.DeviceType, id.Release, path, seq)
+	fmt.Fprintf(c.env.stderr, "qc: connected to %q (%s), CorOS %s, on %s [%s]\n", id.Name, id.DeviceType, id.Release, path, settings)
 	if !id.Supported() {
 		fmt.Fprintf(c.env.stderr, "qc: warning: this tool was written for CorOS %s; the unit runs %q\n", quadcortex.Release, id.Release)
 	}

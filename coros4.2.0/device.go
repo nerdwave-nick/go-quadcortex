@@ -30,6 +30,9 @@ type timing struct {
 	disconnectEcho time.Duration
 	burstGap       time.Duration // between the READs of the connect burst
 	refreshPause   time.Duration // minimum gap between automatic refreshes
+	ccPause        time.Duration // Connection false -> true in Cortex Control's order
+	versionRequest time.Duration // the device's Version READ after the identity
+	optionalReply  time.Duration // replies a connect step waits for but doesn't need
 }
 
 var defaultTiming = timing{
@@ -44,6 +47,9 @@ var defaultTiming = timing{
 	disconnectEcho: 500 * time.Millisecond,
 	burstGap:       5 * time.Millisecond,
 	refreshPause:   2 * time.Second,
+	ccPause:        580 * time.Millisecond,
+	versionRequest: time.Second,
+	optionalReply:  time.Second,
 }
 
 // Device is a session with a Quad Cortex. Create one with Connect. Its
@@ -67,6 +73,7 @@ type Device struct {
 	lastRx      atomic.Int64 // UnixNano of the last report received
 	refreshing  atomic.Bool
 	dirtyReader atomic.Bool
+	ready       atomic.Bool // Connect has finished
 
 	mu       sync.Mutex // guards the fields below
 	state    deviceState
@@ -108,7 +115,7 @@ func Connect(ctx context.Context, t Transport, opts ...Option) (*Device, error) 
 	if cfg.version == "" {
 		return nil, &OpError{Op: "Connect", Err: invalidf("empty announced version")}
 	}
-	if cfg.sequence != WithReadBurst && cfg.sequence != Minimal {
+	if cfg.sequence > Minimal {
 		return nil, &OpError{Op: "Connect", Err: invalidf("unknown connect sequence %d", cfg.sequence)}
 	}
 	d := &Device{
@@ -134,138 +141,8 @@ func Connect(ctx context.Context, t Transport, opts ...Option) (*Device, error) 
 	d.mu.Lock()
 	d.owns = true
 	d.mu.Unlock()
+	d.ready.Store(true)
 	return d, nil
-}
-
-func (d *Device) connect(ctx context.Context) error {
-	tm := &d.cfg.timing
-
-	// 1. ResetCommsBuffers, answered with our session ID. One retry with a
-	// new session ID on timeout.
-	var err error
-	for range 2 {
-		session := newSessionID()
-		c := d.expect(func(in *inbound) bool {
-			m, ok := in.msg.(*pb.ResetCommsBuffersMessage)
-			return ok && m.GetSessionId() == session
-		}, false)
-		rid := d.newID()
-		if _, err = d.send(ctx, &pb.ResetCommsBuffersMessage{RequestId: &rid, SessionId: &session}); err != nil {
-			d.cancelCall(c)
-			return fmt.Errorf("ResetCommsBuffers: %w", err)
-		}
-		if _, err = d.wait(ctx, c, tm.connectReply); !errors.Is(err, ErrTimeout) {
-			break
-		}
-	}
-	if err != nil {
-		return fmt.Errorf("ResetCommsBuffers: %w", err)
-	}
-
-	// 2. Announce the version and wait for the verdict.
-	rid := d.newID()
-	c := d.expect(reply(wire.TypeVersion, rid), false)
-	if _, err := d.send(ctx, &pb.VersionMessage{
-		Action:               pb.MessageAction_UPDATE,
-		RequestId:            &rid,
-		CortexControlVersion: proto.String(d.cfg.version),
-	}); err != nil {
-		d.cancelCall(c)
-		return fmt.Errorf("version announcement: %w", err)
-	}
-	in, err := d.wait(ctx, c, tm.connectReply)
-	if err != nil {
-		return fmt.Errorf("version announcement: %w", err)
-	}
-	if !in.msg.(*pb.VersionMessage).GetCortexControlVersionValid() {
-		return fmt.Errorf("%w: version %q not accepted", ErrRejected, d.cfg.version)
-	}
-
-	// 3. Connection connected:true, the field present.
-	if _, err := d.send(ctx, &pb.ConnectionMessage{Connected: proto.Bool(true)}); err != nil {
-		return fmt.Errorf("connection: %w", err)
-	}
-
-	// 4. Keepalive.
-	d.wg.Add(1)
-	go d.keepAliveLoop()
-
-	// 5. Identity and state, with or without Cortex Control's READ burst.
-	if err := d.readInitial(ctx); err != nil {
-		d.sendBestEffort(&pb.ConnectionMessage{Connected: proto.Bool(false)})
-		return err
-	}
-	return nil
-}
-
-// stateReads are the reads that fill State (protocol.md 7.2-7.5), in the
-// order Cortex Control sends them.
-var stateReads = []wire.Type{wire.TypeRecallPreset, wire.TypeSetlistPosition, wire.TypePresetDirty, wire.TypeScene}
-
-// burstReads is Cortex Control's READ burst (protocol.md 6.1) without the
-// License, CloudLogin, CloudProduct, File and RecentsFavorites messages
-// (protocol.md 6.3).
-var burstReads = []wire.Type{
-	wire.TypeUndoRedo,
-	wire.TypeIOSettings,
-	wire.TypeGeneralSettings,
-	wire.Type(pb.CortexMessageType_ShowGigView),
-	wire.TypeMode,
-	wire.Type(pb.CortexMessageType_GlobalEQ),
-	wire.TypeMasterVolume,
-	wire.TypeModelPreset,
-	wire.Type(pb.CortexMessageType_CompilerInhibitedModules),
-	wire.TypeRecallPreset,
-	wire.Type(pb.CortexMessageType_NewModels),
-	wire.Type(pb.CortexMessageType_PinnedModels),
-	wire.Type(pb.CortexMessageType_DefaultParameters),
-	wire.TypeGlobalTempo,
-	wire.TypeSetlistPosition,
-	wire.TypePresetDirty,
-	wire.TypeScene,
-	wire.Type(pb.CortexMessageType_BulkOperation),
-	wire.Type(pb.CortexMessageType_Updater),
-}
-
-func (d *Device) readInitial(ctx context.Context) error {
-	reads := append([]wire.Type{wire.TypeVersion}, stateReads...)
-	if d.cfg.sequence == WithReadBurst {
-		reads = append([]wire.Type{wire.TypeVersion}, burstReads...)
-	}
-	needed := map[wire.Type]bool{wire.TypeVersion: true}
-	for _, t := range stateReads {
-		needed[t] = true
-	}
-	type pending struct {
-		t wire.Type
-		c *call
-	}
-	var waits []pending
-	defer func() {
-		for _, w := range waits {
-			d.cancelCall(w.c)
-		}
-	}()
-	for i, t := range reads {
-		if i > 0 {
-			if err := d.sleep(ctx, d.cfg.timing.burstGap); err != nil {
-				return err
-			}
-		}
-		rid := d.newID()
-		if needed[t] {
-			waits = append(waits, pending{t, d.expect(readReply(t, rid), true)})
-		}
-		if _, err := d.send(ctx, readRequest(t, rid)); err != nil {
-			return fmt.Errorf("read %v: %w", t, err)
-		}
-	}
-	for _, w := range waits {
-		if _, err := d.wait(ctx, w.c, d.cfg.timing.connectReply); err != nil {
-			return fmt.Errorf("read %v: %w", w.t, err)
-		}
-	}
-	return nil
 }
 
 // Close ends the session: it sends Connection connected:false, waits briefly
@@ -369,7 +246,7 @@ func (d *Device) readState(ctx context.Context, types ...wire.Type) error {
 		}
 	}()
 	for i, t := range types {
-		rid := d.newID()
+		rid := d.readID()
 		calls[i] = d.expect(readReply(t, rid), true)
 		if _, err := d.send(ctx, readRequest(t, rid)); err != nil {
 			return fmt.Errorf("read %v: %w", t, err)
@@ -459,25 +336,50 @@ func reply(t wire.Type, rid uint64) func(*inbound) bool {
 	return func(in *inbound) bool { return in.typ == t && in.rid == rid }
 }
 
-// readReply matches the answer to a READ: a message of type t carrying rid,
-// or failing that, the next state report of that type without a request ID
-// (protocol.md 5.2 allows either).
+// readReply matches the answer to a READ. A READ with a request ID takes
+// the reply carrying it, or failing that, like a READ without one, the next
+// state report (UPDATE) of that type without a request ID (protocol.md 5.2).
 func readReply(t wire.Type, rid uint64) func(*inbound) bool {
 	return func(in *inbound) bool {
 		if in.typ != t {
 			return false
 		}
-		return in.rid == rid || (in.rid == 0 && in.action == pb.MessageAction_UPDATE)
+		return (rid != 0 && in.rid == rid) || (in.rid == 0 && in.action == pb.MessageAction_UPDATE)
 	}
 }
 
+// identityReply matches the device's identity: a Version UPDATE that names
+// the release or device type. On hardware it carried no request ID even when
+// the READ did.
+func identityReply(in *inbound) bool {
+	v, ok := in.msg.(*pb.VersionMessage)
+	return ok && in.action == pb.MessageAction_UPDATE && (v.ZenosGitHash != nil || v.DeviceType != nil)
+}
+
+// versionRequest matches the device's Version READ asking for the host's
+// version (protocol.md 7.1).
+func versionRequest(in *inbound) bool {
+	return in.typ == wire.TypeVersion && in.action == pb.MessageAction_READ
+}
+
+// readID returns the request ID for a READ: none by default.
+func (d *Device) readID() uint64 {
+	if d.cfg.readIDs {
+		return d.newID()
+	}
+	return 0
+}
+
+// readRequest builds a READ, with request ID rid unless it is 0.
 func readRequest(t wire.Type, rid uint64) proto.Message {
 	m, err := wire.NewMessage(t)
 	if err != nil {
 		panic(err) // only called with registered types
 	}
 	wire.SetAction(m, pb.MessageAction_READ)
-	wire.SetRequestID(m, rid)
+	if rid != 0 {
+		wire.SetRequestID(m, rid)
+	}
 	return m
 }
 
@@ -642,7 +544,11 @@ func (d *Device) dispatch(in *inbound) {
 		d.log.Warn("quadcortex: the device's comms buffers were reset by someone else", "session", m.GetSessionId())
 	}
 
-	events, ok := d.state.apply(in.msg, applyInfo{origin: d.origin(in.rid), readReply: readReply})
+	origin := d.origin(in.rid)
+	if readReply {
+		origin = OriginClient // learnt by reading; who made the change is unknown
+	}
+	events, ok := d.state.apply(in.msg, applyInfo{origin: origin, readReply: readReply})
 	for _, ev := range events {
 		for s := range d.subs {
 			s.push(ev, false)
@@ -683,10 +589,11 @@ func (d *Device) keepAliveLoop() {
 		case idle >= d.cfg.timing.idleDead:
 			d.fail(fmt.Errorf("no reports from the device for %v", idle.Round(time.Second)))
 			return
-		case idle >= d.cfg.timing.idleProbe && time.Since(probed) >= d.cfg.timing.idleProbe:
+		case d.ready.Load() && idle >= d.cfg.timing.idleProbe && time.Since(probed) >= d.cfg.timing.idleProbe:
 			// A READ the device answers quickly; the reply proves it's alive.
+			// Never during Connect: its steps must not be interleaved.
 			probed = time.Now()
-			d.sendBestEffort(readRequest(wire.TypePresetDirty, d.newID()))
+			d.sendBestEffort(readRequest(wire.TypePresetDirty, d.readID()))
 		}
 	}
 }

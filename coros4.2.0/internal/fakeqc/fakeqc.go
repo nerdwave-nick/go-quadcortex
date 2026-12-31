@@ -57,6 +57,11 @@ type Options struct {
 	Silent bool
 	// DirtyDelay is the delay of PresetDirty pushes (default 150 ms).
 	DirtyDelay time.Duration
+	// IdentityDelay delays the answer to a Version READ, and the unit
+	// drops every request that arrives meanwhile: the behaviour the first
+	// hardware run suggested (the identity came after about 0.5 s and
+	// requests sent meanwhile went unanswered).
+	IdentityDelay time.Duration
 }
 
 // Message is a decoded message the host sent.
@@ -94,6 +99,8 @@ type Unit struct {
 	connected bool
 	resets    int
 	opaque    uint16
+	busyUntil time.Time
+	dropped   []Message
 }
 
 // New returns a Unit with the default library loaded at position 0.

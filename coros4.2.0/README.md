@@ -115,9 +115,14 @@ See the package documentation for the runnable examples.
 
 ## What is unconfirmed
 
-- **Connect sequence.** `Connect` follows the handshake with a burst of
-  READs like Cortex Control's (`WithReadBurst`, the default). The shorter
-  `Minimal` sequence has not been seen to work on hardware.
+- **Connect sequence.** The first hardware run failed: with the identity
+  READ followed at once by the state READs (`WithReadBurst`, `Minimal`), the
+  unit sent its identity and then answered nothing. The default is now
+  `CortexControl`, which repeats Cortex Control's observed order one step at
+  a time and sends READs without request IDs, as Cortex Control does.
+  Whether that is enough, and whether request IDs from 2³² are accepted, is
+  what the next hardware run checks (`qc -connect`, `-read-ids`,
+  `-request-id-base`).
 - **Factory presets.** Recalling one (`PresetRef.Factory`) was never
   observed.
 - **Noise gate polarity.** 1 = on rests on the owner's account and the
@@ -144,7 +149,8 @@ cd coros4.2.0/tools/qc && go build      # or tools/qcsniff
   prints what it sent, what came back, whether the unit echoed, and whether
   the state read back from the unit matches. `-trace` hex-dumps every report
   to stderr (traces contain the unit's serial number: don't publish them),
-  `-connect minimal|burst` selects the connect sequence, and `qc watch`
+  `-connect cc|burst|minimal` selects the connect sequence,
+  `-read-ids on|off` and `-request-id-base N` control request IDs, and `qc watch`
   prints events as JSON lines. Run `qc -h`.
 - **`qcsniff`** decodes a Linux usbmon capture (pcap or pcapng, link types
   220 and 189) into the protocol's messages, for collecting evidence when a

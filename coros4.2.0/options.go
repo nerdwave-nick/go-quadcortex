@@ -20,24 +20,32 @@ type Transport interface {
 	Close() error
 }
 
-// ConnectSequence selects what Connect sends after the handshake
-// (protocol.md 6.3).
+// ConnectSequence selects how Connect opens the session (protocol.md 6).
 type ConnectSequence uint8
 
 const (
-	// WithReadBurst follows the handshake with Cortex Control's burst of
-	// READs (protocol.md 6.1), minus the encrypted, cloud and listing
-	// messages. This is what the device has been seen to accept, and the
-	// default.
-	WithReadBurst ConnectSequence = iota
-	// Minimal sends only the handshake and the reads the client needs.
-	// Unconfirmed: the device has not been seen to accept it.
+	// CortexControl mirrors Cortex Control's observed connect order
+	// (protocol.md 6.1), minus the License, CloudLogin, CloudProduct, File
+	// and RecentsFavorites messages and the CPULoad subscription: reset,
+	// ask for the identity and wait for it, answer the device's version
+	// request with the announcement, Connection false then true, read the
+	// model repository and wait for it, then the READ burst. Nothing else
+	// is sent while a step waits. This is the default.
+	CortexControl ConnectSequence = iota
+	// WithReadBurst announces the version unasked, sends Connection true,
+	// then the identity READ and Cortex Control's READ burst without
+	// waiting in between (protocol.md 6.3, second variant).
+	WithReadBurst
+	// Minimal is WithReadBurst with only the reads the client needs
+	// (protocol.md 6.3, first variant). Unconfirmed on hardware.
 	Minimal
 )
 
-// String returns "burst" or "minimal".
+// String returns "cc", "burst" or "minimal".
 func (s ConnectSequence) String() string {
 	switch s {
+	case CortexControl:
+		return "cc"
 	case WithReadBurst:
 		return "burst"
 	case Minimal:
@@ -60,6 +68,7 @@ type config struct {
 	version  string
 	sequence ConnectSequence
 	idBase   uint64
+	readIDs  bool
 	log      *slog.Logger
 	timing   timing
 }
@@ -67,7 +76,7 @@ type config struct {
 func defaultConfig() config {
 	return config{
 		version:  DefaultAnnouncedVersion,
-		sequence: WithReadBurst,
+		sequence: CortexControl,
 		idBase:   DefaultRequestIDBase,
 		log:      slog.New(slog.DiscardHandler),
 		timing:   defaultTiming,
@@ -81,7 +90,7 @@ func WithAnnouncedVersion(v string) Option {
 }
 
 // WithConnectSequence selects the connect variant. The default is
-// WithReadBurst.
+// CortexControl.
 func WithConnectSequence(s ConnectSequence) Option {
 	return func(c *config) { c.sequence = s }
 }
@@ -91,6 +100,14 @@ func WithConnectSequence(s ConnectSequence) Option {
 // and Cortex Control don't take each other's replies for their own.
 func WithRequestIDBase(base uint64) Option {
 	return func(c *config) { c.idBase = base }
+}
+
+// WithReadRequestIDs makes READs carry a request ID, matched in the reply.
+// By default READs carry none, as Cortex Control sends them, and the reply is
+// the next state report of the type that carries no request ID either.
+// Writes always carry a request ID.
+func WithReadRequestIDs(on bool) Option {
+	return func(c *config) { c.readIDs = on }
 }
 
 // WithLogger enables protocol-level logging: every message sent and received

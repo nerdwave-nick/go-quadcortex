@@ -92,7 +92,7 @@ func TestStatus(t *testing.T) {
 			"1A/5 model 2000: enabled in scene A (bypass per scene: B,D,F,H bypassed)",
 			"1A/4: model 16005", "param 1 = 0 (per scene: A=0 B=0.125",
 			"1A/2: empty")
-		contains(t, "stderr", r.stderr, "connected to \"Fake Cortex\"", "[connect=burst]")
+		contains(t, "stderr", r.stderr, "connected to \"Fake Cortex\"", "[connect=cc request-id-base=4294967296 read-ids=off]")
 		if gridWrites(u) != 0 {
 			t.Errorf("status wrote to the unit")
 		}
@@ -260,11 +260,54 @@ func TestConnectMinimalFlag(t *testing.T) {
 		if r.code != exitOK {
 			t.Fatalf("exit %d", r.code)
 		}
-		contains(t, "stderr", r.stderr, "[connect=minimal]")
+		contains(t, "stderr", r.stderr, "[connect=minimal ")
 		for _, typ := range u.ReceivedTypes() {
 			if typ == wire.TypeIOSettings {
 				t.Errorf("minimal connect sent the READ burst")
 			}
+		}
+	})
+}
+
+func TestRequestIDFlags(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := fakeqc.New(fakeqc.Options{})
+		r := runQC(t.Context(), u, "", "-yes", "-settle", "0", "-request-id-base", "1", "-read-ids", "on", "scene", "B")
+		if r.code != exitOK {
+			t.Fatalf("exit %d\n%s\n%s", r.code, r.stdout, r.stderr)
+		}
+		contains(t, "stderr", r.stderr, "request-id-base=1 read-ids=on")
+		reads, small := 0, true
+		for _, m := range u.Received() {
+			id, ok := wire.RequestID(m.Msg)
+			if a, _ := wire.Action(m.Msg); a == pb.MessageAction_READ {
+				reads++
+				if !ok {
+					t.Errorf("%v READ without request_id", m.Type)
+				}
+			}
+			if ok && id >= 1<<32 {
+				small = false
+			}
+		}
+		if reads == 0 || !small {
+			t.Errorf("reads %d, all IDs small %v", reads, small)
+		}
+	})
+}
+
+func TestConnectFailureReport(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := fakeqc.New(fakeqc.Options{IdentityDelay: 500 * time.Millisecond})
+		r := runQC(t.Context(), u, "", "-connect", "minimal", "status")
+		if r.code != exitError {
+			t.Fatalf("exit %d", r.code)
+		}
+		contains(t, "stderr", r.stderr, "qc: connect failed [connect=minimal",
+			"qc:   ok      ResetCommsBuffers", "qc:   FAILED  read RecallPreset: quadcortex: no reply")
+		r = runQC(t.Context(), fakeqc.New(fakeqc.Options{IdentityDelay: 500 * time.Millisecond}), "", "status")
+		if r.code != exitOK {
+			t.Errorf("default connect against a busy unit: exit %d\n%s", r.code, r.stderr)
 		}
 	})
 }
@@ -314,6 +357,7 @@ func TestUsage(t *testing.T) {
 			{}, {"frobnicate"}, {"bypass", "2B/9", "on"}, {"bypass", "2B/8", "maybe"}, {"scene", "Z"},
 			{"preset", "x"}, {"preset", "x", "-1"}, {"mute", "3A", "on"}, {"param", "1A/1", "x", "1"},
 			{"add", "1A/2", "0"}, {"-connect", "fast", "status"}, {"devices", "x"}, {"watch", "x"},
+			{"-read-ids", "maybe", "status"}, {"-request-id-base", "-1", "status"},
 		} {
 			if r := runQC(t.Context(), u, "", args...); r.code != exitUsage {
 				t.Errorf("%v: exit %d", args, r.code)

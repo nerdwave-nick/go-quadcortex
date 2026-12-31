@@ -99,6 +99,10 @@ func control(hash uint32, values ...float32) *pb.Model {
 func (u *Unit) handle(t wire.Type, m proto.Message) {
 	rid, hasRID := wire.RequestID(m)
 	action, _ := wire.Action(m)
+	if time.Now().Before(u.busyUntil) {
+		u.dropped = append(u.dropped, Message{Type: t, Msg: m})
+		return
+	}
 	switch m := m.(type) {
 	case *pb.ResetCommsBuffersMessage:
 		if u.opts.NoResetReplies < 0 || u.resets < u.opts.NoResetReplies {
@@ -163,7 +167,32 @@ func (u *Unit) read(t wire.Type, rid uint64, hasRID bool) {
 	var m proto.Message
 	switch t {
 	case wire.TypeVersion:
-		m = proto.Clone(u.identity)
+		// The identity carries no request_id, even when the READ did
+		// (first hardware run), and the device then asks for the host's
+		// version (protocol.md 7.1).
+		identity := func() {
+			u.send(proto.Clone(u.identity))
+			u.send(&pb.VersionMessage{Action: pb.MessageAction_READ})
+		}
+		if d := u.opts.IdentityDelay; d > 0 {
+			u.busyUntil = time.Now().Add(d)
+			time.AfterFunc(d, func() {
+				u.mu.Lock()
+				defer u.mu.Unlock()
+				identity()
+			})
+		} else {
+			identity()
+		}
+		return
+	case wire.TypeModelRepo:
+		// A large reply: about 64 KB in one uncompressed frame, the
+		// payload a gzip stream of its own (protocol.md 3.4, 3.5).
+		payload := make([]byte, 64000)
+		for i := range payload {
+			payload[i] = byte(i * 7)
+		}
+		m = &pb.ModelRepoMessage{Action: pb.MessageAction_UPDATE, ModelRepoPayload: payload}
 	case wire.TypeSetlistPosition:
 		m = u.position()
 	case wire.TypeScene:
@@ -183,10 +212,13 @@ func (u *Unit) read(t wire.Type, rid uint64, hasRID bool) {
 		wire.SetRequestID(m, rid)
 	}
 	u.send(m)
-	if t == wire.TypeVersion {
-		// The device then asks for the host's version (protocol.md 7.1).
-		u.send(&pb.VersionMessage{Action: pb.MessageAction_READ})
-	}
+}
+
+// Dropped returns the requests the unit dropped while busy.
+func (u *Unit) Dropped() []Message {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return append([]Message(nil), u.dropped...)
 }
 
 func (u *Unit) position() *pb.SetlistPositionMessage {

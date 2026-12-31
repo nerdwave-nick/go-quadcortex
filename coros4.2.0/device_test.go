@@ -3,7 +3,9 @@ package quadcortex_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -75,107 +77,206 @@ func sent[M proto.Message](u *fakeqc.Unit) []M {
 	return out
 }
 
-func TestConnectBurst(t *testing.T) {
+// checkRequestIDs checks that writes carry fresh request IDs from base and
+// READs carry none (unless readIDs), KeepAlive an explicit 0 and Connection
+// none.
+func checkRequestIDs(t *testing.T, u *fakeqc.Unit, base uint64, readIDs bool) {
+	t.Helper()
+	seen := map[uint64]bool{}
+	for _, m := range u.Received() {
+		id, ok := wire.RequestID(m.Msg)
+		action, _ := wire.Action(m.Msg)
+		switch {
+		case m.Type == wire.TypeKeepAlive:
+			if !ok || id != 0 {
+				t.Errorf("KeepAlive request_id = %d, %v; want explicit 0", id, ok)
+			}
+			continue
+		case m.Type == wire.TypeConnection:
+			if ok {
+				t.Errorf("Connection carries request_id %d", id)
+			}
+			continue
+		case action == pb.MessageAction_READ && !readIDs:
+			if ok {
+				t.Errorf("%v READ carries request_id %d", m.Type, id)
+			}
+			continue
+		}
+		if !ok || id < base || seen[id] {
+			t.Errorf("%v %v: request_id %d (present %v, seen %v)", m.Type, action, id, ok, seen[id])
+		}
+		seen[id] = true
+	}
+}
+
+func checkConnected(t *testing.T, d *quadcortex.Device, u *fakeqc.Unit) {
+	t.Helper()
+	id := d.Identity()
+	if id != (quadcortex.Identity{Release: "4.2.0", DeviceType: "QC", Name: "Fake Cortex"}) || !id.Supported() {
+		t.Errorf("Identity = %+v", id)
+	}
+	st := d.State()
+	if st.Preset != fakeSetlistAt(0) || st.PresetName != "Clean" || st.Scene != quadcortex.SceneA || st.Dirty {
+		t.Errorf("State = %+v", st)
+	}
+	if n := len(st.Blocks()); n != 5 {
+		t.Errorf("%d blocks, want 5", n)
+	}
+	if b, ok := st.Block(cellFirst); !ok || b.Model != 4000 || len(b.Params) != 5 {
+		t.Errorf("Block(%v) = %+v, %v", cellFirst, b, ok)
+	}
+	if _, ok := st.Block(cellEmpty); ok {
+		t.Errorf("empty slot reported a block")
+	}
+	if !st.NoiseGate(quadcortex.Row2A) || st.NoiseGate(quadcortex.Row1A) || st.OutputMuted(quadcortex.Row2B) {
+		t.Errorf("row controls: gate 2A %v, gate 1A %v, muted 2B %v",
+			st.NoiseGate(quadcortex.Row2A), st.NoiseGate(quadcortex.Row1A), st.OutputMuted(quadcortex.Row2B))
+	}
+	types := u.ReceivedTypes()
+	for _, banned := range []wire.Type{wire.TypeFile, wire.TypeLicense, wire.TypeCloudLogin,
+		wire.Type(pb.CortexMessageType_CloudProduct), wire.Type(pb.CortexMessageType_RecentsFavorites),
+		wire.TypeGridModelMeter, wire.TypeIOMeter} {
+		if slices.Contains(types, banned) {
+			t.Errorf("sent %v during connect", banned)
+		}
+	}
+	checkHost(t, u)
+}
+
+// messageKinds renders the host's messages as "Type ACTION" (or the
+// Connection value), leaving out KeepAlive.
+func messageKinds(u *fakeqc.Unit) []string {
+	var out []string
+	for _, m := range u.Received() {
+		switch msg := m.Msg.(type) {
+		case *pb.KeepAliveMessage:
+			continue
+		case *pb.ConnectionMessage:
+			out = append(out, fmt.Sprintf("Connection %v", msg.GetConnected()))
+			continue
+		case *pb.ResetCommsBuffersMessage:
+			out = append(out, "ResetCommsBuffers")
+			continue
+		}
+		a, _ := wire.Action(m.Msg)
+		out = append(out, m.Type.String()+" "+a.String())
+	}
+	return out
+}
+
+func TestConnectCortexControl(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		u := fakeqc.New(fakeqc.Options{})
+		// The unit is busy producing its identity, as on hardware: the
+		// default sequence sends nothing while it waits.
+		u := fakeqc.New(fakeqc.Options{IdentityDelay: 480 * time.Millisecond})
 		d := connect(t, u)
 		defer d.Close()
 
-		types := u.ReceivedTypes()
-		want := []wire.Type{wire.TypeResetCommsBuffers, wire.TypeVersion, wire.TypeConnection, wire.TypeVersion}
-		if !slices.Equal(types[:4], want) {
-			t.Fatalf("handshake = %v, want %v", types[:4], want)
+		want := []string{"ResetCommsBuffers", "Version READ", "Version UPDATE", "CPULoad DELETE",
+			"Connection false", "Connection true", "ModelRepo READ", "ModuleStats READ"}
+		got := messageKinds(u)
+		if !slices.Equal(got[:len(want)], want) {
+			t.Fatalf("sequence = %v\nwant prefix %v", got, want)
 		}
-		for _, banned := range []wire.Type{wire.TypeFile, wire.TypeLicense, wire.TypeCloudLogin,
-			wire.Type(pb.CortexMessageType_CloudProduct), wire.Type(pb.CortexMessageType_RecentsFavorites),
-			wire.TypeGridModelMeter, wire.TypeIOMeter, wire.TypeCPULoad} {
-			if slices.Contains(types, banned) {
-				t.Errorf("sent %v during connect", banned)
+		if n := len(got) - len(want); n != 19 {
+			t.Errorf("burst of %d READs, want 19: %v", n, got[len(want):])
+		}
+		for _, k := range got[len(want):] {
+			if !strings.HasSuffix(k, " READ") {
+				t.Errorf("burst contains %s", k)
 			}
 		}
-		if n := len(types) - 4; n != 19 {
-			t.Errorf("burst of %d READs, want 19: %v", n, types[4:])
+		if dropped := u.Dropped(); len(dropped) != 0 {
+			t.Errorf("sent while the unit was busy: %v", dropped)
 		}
-
-		// Request IDs: nonzero, unique, from 2^32, on every request
-		// except Connection and KeepAlive.
-		seen := map[uint64]bool{}
-		for _, m := range u.Received() {
-			id, ok := wire.RequestID(m.Msg)
-			switch m.Type {
-			case wire.TypeKeepAlive:
-				if !ok || id != 0 {
-					t.Errorf("KeepAlive request_id = %d, %v; want explicit 0", id, ok)
-				}
-				continue
-			case wire.TypeConnection:
-				if ok {
-					t.Errorf("Connection carries request_id %d", id)
-				}
-				continue
-			}
-			if !ok || id < quadcortex.DefaultRequestIDBase || seen[id] {
-				t.Errorf("%v: request_id %d (present %v, seen %v)", m.Type, id, ok, seen[id])
-			}
-			seen[id] = true
-		}
-		reset := sent[*pb.ResetCommsBuffersMessage](u)[0]
-		if len(reset.GetSessionId()) != 32 {
-			t.Errorf("session_id %q", reset.GetSessionId())
-		}
-		ann := sent[*pb.VersionMessage](u)[0]
-		if ann.GetAction() != pb.MessageAction_UPDATE || ann.GetCortexControlVersion() != "4.2.0" {
+		ann := sent[*pb.VersionMessage](u)[1]
+		if ann.GetCortexControlVersion() != "4.2.0" {
 			t.Errorf("announcement = %v", ann)
 		}
-		if c := sent[*pb.ConnectionMessage](u)[0]; c.Connected == nil || !c.GetConnected() {
-			t.Errorf("Connection = %v", c)
+		if reset := sent[*pb.ResetCommsBuffersMessage](u)[0]; len(reset.GetSessionId()) != 32 {
+			t.Errorf("session_id %q", reset.GetSessionId())
 		}
+		// No KeepAlive before Connection false.
+		for _, m := range u.Received() {
+			if m.Type == wire.TypeKeepAlive {
+				break
+			}
+			if c, ok := m.Msg.(*pb.ConnectionMessage); ok && c.GetConnected() {
+				t.Errorf("Connection true before the first KeepAlive")
+			}
+		}
+		checkRequestIDs(t, u, quadcortex.DefaultRequestIDBase, false)
+		checkConnected(t, d, u)
+	})
+}
 
-		id := d.Identity()
-		if id != (quadcortex.Identity{Release: "4.2.0", DeviceType: "QC", Name: "Fake Cortex"}) || !id.Supported() {
-			t.Errorf("Identity = %+v", id)
+func TestConnectBurst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := fakeqc.New(fakeqc.Options{})
+		d := connect(t, u, quadcortex.WithConnectSequence(quadcortex.WithReadBurst))
+		defer d.Close()
+		got := messageKinds(u)
+		want := []string{"ResetCommsBuffers", "Version UPDATE", "Connection true", "Version READ"}
+		if !slices.Equal(got[:4], want) || len(got) != 4+19 {
+			t.Fatalf("sequence = %v", got)
 		}
-		st := d.State()
-		if st.Preset != fakeSetlistAt(0) || st.PresetName != "Clean" || st.Scene != quadcortex.SceneA || st.Dirty {
-			t.Errorf("State = %+v", st)
-		}
-		if n := len(st.Blocks()); n != 5 {
-			t.Errorf("%d blocks, want 5", n)
-		}
-		if b, ok := st.Block(cellFirst); !ok || b.Model != 4000 || len(b.Params) != 5 {
-			t.Errorf("Block(%v) = %+v, %v", cellFirst, b, ok)
-		}
-		if _, ok := st.Block(cellEmpty); ok {
-			t.Errorf("empty slot reported a block")
-		}
-		if !st.NoiseGate(quadcortex.Row2A) || st.NoiseGate(quadcortex.Row1A) || st.OutputMuted(quadcortex.Row2B) {
-			t.Errorf("row controls: gate 2A %v, gate 1A %v, muted 2B %v",
-				st.NoiseGate(quadcortex.Row2A), st.NoiseGate(quadcortex.Row1A), st.OutputMuted(quadcortex.Row2B))
-		}
-		checkHost(t, u)
+		checkRequestIDs(t, u, quadcortex.DefaultRequestIDBase, false)
+		checkConnected(t, d, u)
 	})
 }
 
 func TestConnectMinimal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		u := fakeqc.New(fakeqc.Options{})
-		d := connect(t, u, quadcortex.WithConnectSequence(quadcortex.Minimal), quadcortex.WithRequestIDBase(100))
+		d := connect(t, u, quadcortex.WithConnectSequence(quadcortex.Minimal), quadcortex.WithRequestIDBase(100),
+			quadcortex.WithReadRequestIDs(true))
 		defer d.Close()
-		want := []wire.Type{
-			wire.TypeResetCommsBuffers, wire.TypeVersion, wire.TypeConnection,
-			wire.TypeVersion, wire.TypeRecallPreset, wire.TypeSetlistPosition, wire.TypePresetDirty, wire.TypeScene,
-		}
-		if got := u.ReceivedTypes(); !slices.Equal(got, want) {
+		want := []string{"ResetCommsBuffers", "Version UPDATE", "Connection true",
+			"Version READ", "RecallPreset READ", "SetlistPosition READ", "PresetDirty READ", "Scene READ"}
+		if got := messageKinds(u); !slices.Equal(got, want) {
 			t.Errorf("sent %v\nwant %v", got, want)
 		}
 		if id, _ := wire.RequestID(u.Received()[0].Msg); id != 100 {
 			t.Errorf("first request_id = %d, want 100", id)
 		}
-		if d.State().PresetName != "Clean" {
-			t.Errorf("state not read")
-		}
-		checkHost(t, u)
+		checkRequestIDs(t, u, 100, true)
+		checkConnected(t, d, u)
 	})
+}
+
+// TestConnectBusyUnit: the burst variants send while the unit is still busy
+// with the identity; the requests are lost and Connect names the step.
+func TestConnectBusyUnit(t *testing.T) {
+	for _, seq := range []quadcortex.ConnectSequence{quadcortex.WithReadBurst, quadcortex.Minimal} {
+		t.Run(seq.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				u := fakeqc.New(fakeqc.Options{IdentityDelay: 480 * time.Millisecond})
+				_, err := quadcortex.Connect(t.Context(), u, quadcortex.WithConnectSequence(seq))
+				var ce *quadcortex.ConnectError
+				if !errors.As(err, &ce) || !errors.Is(err, quadcortex.ErrTimeout) {
+					t.Fatalf("err = %v", err)
+				}
+				if ce.Step != "read RecallPreset" {
+					t.Errorf("step %q", ce.Step)
+				}
+				msg := err.Error()
+				for _, part := range []string{"ResetCommsBuffers", "version announcement", "answered: Version", "unanswered:", "RecallPreset"} {
+					if !strings.Contains(msg, part) {
+						t.Errorf("error lacks %q: %s", part, msg)
+					}
+				}
+				if len(u.Dropped()) == 0 {
+					t.Errorf("the unit dropped nothing")
+				}
+				// Connection false after giving up.
+				conns := sent[*pb.ConnectionMessage](u)
+				if last := conns[len(conns)-1]; last.Connected == nil || last.GetConnected() {
+					t.Errorf("no Connection false after the failure")
+				}
+			})
+		})
+	}
 }
 
 func TestConnectFailures(t *testing.T) {
@@ -183,11 +284,12 @@ func TestConnectFailures(t *testing.T) {
 		name string
 		opts fakeqc.Options
 		want error
+		step string
 	}{
-		{"version rejected", fakeqc.Options{RejectVersion: true}, quadcortex.ErrRejected},
-		{"no version reply", fakeqc.Options{NoVersionReply: true}, quadcortex.ErrTimeout},
-		{"no reset reply", fakeqc.Options{NoResetReplies: -1}, quadcortex.ErrTimeout},
-		{"no state", fakeqc.Options{IgnoreReads: true}, quadcortex.ErrTimeout},
+		{"version rejected", fakeqc.Options{RejectVersion: true}, quadcortex.ErrRejected, "version announcement"},
+		{"no version reply", fakeqc.Options{NoVersionReply: true}, quadcortex.ErrTimeout, "version announcement"},
+		{"no reset reply", fakeqc.Options{NoResetReplies: -1}, quadcortex.ErrTimeout, "ResetCommsBuffers"},
+		{"no reads", fakeqc.Options{IgnoreReads: true}, quadcortex.ErrTimeout, "identity"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -200,6 +302,10 @@ func TestConnectFailures(t *testing.T) {
 				var oe *quadcortex.OpError
 				if !errors.As(err, &oe) || oe.Op != "Connect" {
 					t.Errorf("error %v is not an OpError for Connect", err)
+				}
+				var ce *quadcortex.ConnectError
+				if !errors.As(err, &ce) || ce.Step != tc.step {
+					t.Errorf("error %v: want failed step %q", err, tc.step)
 				}
 				if errors.Is(tc.want, quadcortex.ErrTimeout) && time.Since(start) < 10*time.Second {
 					t.Errorf("gave up after %v, want at least 10 s", time.Since(start))

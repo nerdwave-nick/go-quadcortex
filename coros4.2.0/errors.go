@@ -3,6 +3,7 @@ package quadcortex
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Errors returned by a Device. Test for them with errors.Is; an error may
@@ -56,6 +57,27 @@ func (e *OpError) Error() string {
 }
 
 func (e *OpError) Unwrap() error { return e.Err }
+
+// ConnectError says where Connect failed. Connect returns it inside an
+// *OpError; errors.Is still finds the cause's sentinel (often ErrTimeout).
+type ConnectError struct {
+	// Step is the step that failed, e.g. "read RecallPreset".
+	Step string
+	// Completed lists the steps that succeeded before it, with how long
+	// each took and what answered it.
+	Completed []string
+	Err       error
+}
+
+func (e *ConnectError) Error() string {
+	done := "nothing"
+	if len(e.Completed) > 0 {
+		done = strings.Join(e.Completed, "; ")
+	}
+	return fmt.Sprintf("step %q failed: %v (completed before: %s)", e.Step, e.Err, done)
+}
+
+func (e *ConnectError) Unwrap() error { return e.Err }
 
 func invalidf(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
