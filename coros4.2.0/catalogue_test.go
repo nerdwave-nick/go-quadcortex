@@ -350,6 +350,58 @@ func TestParamSettable(t *testing.T) {
 	}
 }
 
+func TestParamDynamic(t *testing.T) {
+	const selector = `type="comboBox" min="0" max="2" defaultValue="1" steps="3" stepNames="a,b,c" `
+	const curve = `type="float" xValues="0,1" yValues="0,5" defaultValue="0" `
+	// model 1 has the parameter itself, model 2 inherits it, and model 3
+	// puts it in the place of a plain one.
+	const models = `<Model id="1"><Parameter name="P" %[1]s/></Model><Model id="2" clones="1"/>
+		<Model id="4"><Parameter name="P" type="float" min="0" max="1"/></Model>
+		<Model id="3" clones="4"><Parameter name="P" replaces="0" %[1]s/></Model>`
+	for _, tt := range []struct {
+		attrs string
+		want  bool
+	}{
+		{selector + `dynamic="true"`, true},
+		{selector + `dynamic=" true "`, true},
+		{curve + `dynamic="true"`, true},
+		{selector + `dynamic="false"`, false},
+		{selector + `dynamic=""`, false},
+		{selector, false},
+		{curve, false},
+	} {
+		c := parseModels(t, fmt.Sprintf(models, tt.attrs))
+		for _, id := range []quadcortex.ModelID{1, 2, 3} {
+			m, _ := c.Model(id)
+			if len(m.Params) != 1 {
+				t.Fatalf("%s: model %d = %+v", tt.attrs, id, m)
+			}
+			p := m.Params[0]
+			if p.Dynamic != tt.want || p.Scaled() == tt.want || p.HasDefault == tt.want || !p.Settable() {
+				t.Errorf("%s: model %d: %+v", tt.attrs, id, p)
+			}
+			if !tt.want {
+				continue
+			}
+			if p.Labels != nil || p.Steps != 0 || p.Min != 0 || p.Max != 0 || p.Interpolated() {
+				t.Errorf("%s: model %d: %+v", tt.attrs, id, p)
+			}
+			if v, err := p.Encode(0); !errors.Is(err, quadcortex.ErrInvalid) {
+				t.Errorf("%s: Encode(0) = %v, %v", tt.attrs, v, err)
+			}
+			if v, err := p.EncodeLabel("a"); !errors.Is(err, quadcortex.ErrInvalid) {
+				t.Errorf("%s: EncodeLabel(a) = %v, %v", tt.attrs, v, err)
+			}
+			if real, ok := p.Decode(0); ok {
+				t.Errorf("%s: Decode(0) = %v", tt.attrs, real)
+			}
+			if label, ok := p.LabelAt(0); ok {
+				t.Errorf("%s: LabelAt(0) = %q", tt.attrs, label)
+			}
+		}
+	}
+}
+
 func TestParamLabels(t *testing.T) {
 	for attrs, want := range map[string][]string{
 		`steps="3" stepNames="Low,Mid,High"`:      {"Low", "Mid", "High"},

@@ -94,6 +94,12 @@ type ParamInfo struct {
 	Integer bool
 	// Hidden reports whether the unit doesn't show the parameter.
 	Hidden bool
+	// Dynamic marks a selector whose labels depend on the preset, such as
+	// one that chooses a sidechain source. The unit sends the list that
+	// applies with the block, and how the wire value relates to it isn't
+	// known (protocol.md 7.8). The catalogue's own list would mislead, so
+	// the parameter has no Labels, Steps or Default and isn't Scaled.
+	Dynamic bool
 
 	scale scale
 }
@@ -142,7 +148,7 @@ func (c *Catalogue) params(m catalogueModel) []ParamInfo {
 
 // Scaled reports whether the parameter's scale is known, so that Encode and
 // Decode work. It isn't where the catalogue gives no range or names a
-// constant whose value isn't known; such a parameter has only its wire value.
+// constant whose value isn't known, or if the parameter is Dynamic; such a parameter has only its wire value.
 // The range of mixer levels (-40 to 12 dB) is the likeliest reading of a
 // constant of which only the ratio is proven (protocol.md 7.8).
 func (p ParamInfo) Scaled() bool { return p.scale.known }
@@ -523,8 +529,9 @@ func newParamInfo(a map[string]string) ParamInfo {
 		MaxLabel: text("max_string"),
 		Integer:  isTrue("showAsInteger"),
 		Hidden:   isTrue("hidden"),
+		Dynamic:  isTrue("dynamic"),
 	}
-	if !hasValue(p.Type) {
+	if p.Dynamic || !hasValue(p.Type) {
 		return p
 	}
 

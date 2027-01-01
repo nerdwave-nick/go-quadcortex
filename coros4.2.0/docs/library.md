@@ -141,6 +141,8 @@ real := p.Decode(v)                           // wire value → real value
   they never guess.
 - A selector's labels are `Labels`; its position k is encoded by
   `EncodeLabel(label)` and read by `LabelAt(v)`, which picks the nearest.
+  One whose labels depend on the preset (`Dynamic`) has neither `Labels` nor a
+  known scale: the device sends its list with the block.
 
 ### Connecting
 
