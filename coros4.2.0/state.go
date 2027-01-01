@@ -1,6 +1,9 @@
 package quadcortex
 
 import (
+	"math"
+	"slices"
+
 	"github.com/nerdwave-nick/go-quadcortex/coros4.2.0/internal/pb"
 )
 
@@ -63,7 +66,53 @@ type Param struct {
 	// device's scene_mode). When false, all entries of Values are equal.
 	PerScene bool
 	Values   [NumScenes]float64
+	// Sources is what a parameter that chooses a sidechain source offers in
+	// the preset as it is now, in the unit's order (protocol.md 7.9). It is
+	// nil for every other parameter. It is also nil if the unit hasn't sent
+	// the list; ParamInfo.Dynamic tells which parameters should have one.
+	Sources []Source
 }
+
+// Source is one entry of Param.Sources.
+type Source struct {
+	// Name is the unit's name for it, e.g. "Off" or "Input 1", or the name
+	// of a block. Names may repeat.
+	Name string
+	// IsBlock reports whether the source is a block of the preset, and Cell
+	// is then its place.
+	IsBlock bool
+	Cell    Cell
+}
+
+// EncodeSource returns the wire value that chooses Sources[k], for
+// SetParameter. It fails with ErrInvalid if there is no such entry. The value
+// is a position in this very list, which changes as blocks come and go: take
+// the Param from a fresh State, and set the value right away.
+func (p Param) EncodeSource(k int) (float64, error) {
+	if k < 0 || k >= len(p.Sources) {
+		return 0, invalidf("parameter %d has no source %d of %d", p.Index, k, len(p.Sources))
+	}
+	return float64(float32(float64(k) / p.lastSource())), nil
+}
+
+// Source returns the index in Sources of the source Value stands for, or
+// false if Value doesn't stand at an entry or there are none.
+func (p Param) Source() (int, bool) {
+	if len(p.Sources) == 0 || !(p.Value >= 0 && p.Value <= 1) {
+		return 0, false
+	}
+	at := p.Value * p.lastSource()
+	k := math.Round(at)
+	// Well above the rounding of a float32, well below the distance of a
+	// value that was made for a list of another length.
+	if math.Abs(at-k) > 1e-3 || int(k) >= len(p.Sources) {
+		return 0, false
+	}
+	return int(k), true
+}
+
+// lastSource returns the position at the wire value 1. A single entry is at 0.
+func (p Param) lastSource() float64 { return float64(max(len(p.Sources)-1, 1)) }
 
 // Block returns the block at c, or false if the slot is empty or c is not
 // on the grid.
@@ -136,6 +185,12 @@ type param struct {
 	known     bool
 	sceneMode bool
 	values    [NumScenes]float64
+	// sources is shared between grids: replace it, never modify it.
+	sources []Source
+}
+
+func (p *param) equal(q *param) bool {
+	return p.known == q.known && p.sceneMode == q.sceneMode && p.values == q.values && slices.Equal(p.sources, q.sources)
 }
 
 type bypass struct {
@@ -193,7 +248,8 @@ func (g *grid) block(c Cell, s Scene) (Block, bool) {
 	}
 	for i, p := range m.params {
 		if p.known {
-			b.Params = append(b.Params, Param{Index: i, Value: p.values[s], PerScene: p.sceneMode, Values: p.values})
+			// The caller may modify what it gets, so it gets its own list.
+			b.Params = append(b.Params, Param{Index: i, Value: p.values[s], PerScene: p.sceneMode, Values: p.values, Sources: slices.Clone(p.sources)})
 		}
 	}
 	return b, true
@@ -212,7 +268,7 @@ func sameBlock(a, b *grid, c Cell) bool {
 		return false
 	}
 	for i := range ma.params {
-		if ma.params[i] != mb.params[i] {
+		if !ma.params[i].equal(&mb.params[i]) {
 			return false
 		}
 	}
@@ -494,10 +550,14 @@ func (m *model) merge(src *pb.Model, scene Scene, full, control bool) bool {
 
 // merge applies one Param entry. One value is the value in the active scene
 // for a per-scene parameter, otherwise the value in every scene; eight values
-// are one per scene.
+// are one per scene. Likewise, an entry without a list of sources keeps the
+// one there is (protocol.md 7.9).
 func (p *param) merge(src *pb.Param, scene Scene, full bool) bool {
 	if src.SceneMode != nil {
 		p.sceneMode = src.GetSceneMode()
+	}
+	if len(src.GetDynamicSteps()) > 0 {
+		p.sources = sources(src)
 	}
 	vals := src.GetParamValues()
 	switch len(vals) {
@@ -529,6 +589,33 @@ func (p *param) merge(src *pb.Param, scene Scene, full bool) bool {
 	}
 	p.known = true
 	return true
+}
+
+// sources returns the list in a Param's dynamic_steps and dynamic_metadata. An
+// entry without usable metadata is not a block.
+func sources(p *pb.Param) []Source {
+	places := p.GetDynamicMetadata()
+	out := make([]Source, len(p.GetDynamicSteps()))
+	for i, name := range p.GetDynamicSteps() {
+		out[i].Name = name
+		if i < len(places) {
+			out[i].Cell, out[i].IsBlock = parsePlace(places[i])
+		}
+	}
+	return out
+}
+
+// parsePlace parses a place on the grid as the device writes it, e.g. "R1 C5"
+// for wire row 0, column 4.
+func parsePlace(s string) (Cell, bool) {
+	if len(s) != 5 || s[0] != 'R' || s[2:4] != " C" {
+		return Cell{}, false
+	}
+	c := Cell{Row: Row(s[1] - '1'), Column: Column(s[4] - '1')} // out of range for anything but 1-4, 1-8
+	if !c.Valid() {
+		return Cell{}, false
+	}
+	return c, true
 }
 
 func paramValue(pv *pb.ParamValue) (float64, bool) {

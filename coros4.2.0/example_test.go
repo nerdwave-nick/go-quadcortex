@@ -167,3 +167,42 @@ func ExampleDevice_Catalogue() {
 	// 0.4856 on the wire is -63.0 dB
 	// MODE Hard
 }
+
+// Choosing the sidechain source of a block: what there is to choose depends on
+// the preset, so the list comes from the state.
+func ExampleParam_EncodeSource() {
+	t, _ := openUnit()
+	ctx := context.Background()
+	dev, err := quadcortex.Connect(ctx, t)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer dev.Close()
+	cell := quadcortex.Cell{Row: quadcortex.Row2A, Column: 0}
+	if err := dev.AddBlock(ctx, cell, fakeqc.SidechainHash); err != nil {
+		log.Fatal(err)
+	}
+
+	block, _ := dev.State().Block(cell)
+	param := block.Params[fakeqc.SidechainParam]
+	for k, s := range param.Sources {
+		if !s.IsBlock || s.Cell != (quadcortex.Cell{Row: quadcortex.Row2B, Column: 7}) {
+			continue
+		}
+		v, err := param.EncodeSource(k)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := dev.SetParameter(ctx, cell, param.Index, v); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	block, _ = dev.State().Block(cell)
+	param = block.Params[fakeqc.SidechainParam]
+	if k, ok := param.Source(); ok {
+		fmt.Printf("%q at %v is source %d of %d\n", param.Sources[k].Name, param.Sources[k].Cell, k+1, len(param.Sources))
+	}
+	// Output:
+	// "Block 7000" at 2B/8 is source 8 of 8
+}

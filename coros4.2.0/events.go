@@ -27,7 +27,8 @@ type PresetChanged struct {
 }
 
 // BlockChanged reports a change to a block's stored settings: added,
-// removed, a different model, bypass or parameters. A scene switch changes
+// removed, a different model, bypass or parameters, or what a parameter offers
+// (Param.Sources), which changes when other blocks come and go. A scene switch changes
 // which per-scene values are active without a BlockChanged.
 type BlockChanged struct {
 	Cell Cell
