@@ -734,11 +734,12 @@ does not tell. These follow from evidence:
 | Constants | Values | Because |
 |---|---|---|
 | `MIN_EQ_DB`, `MAX_EQ_DB` | -12, 12 | default 0 dB is stored as 0.5; 241 steps; nearly every stored value is then a multiple of 0.1 dB |
-| `MIN_MIXER_DB`, `MAX_MIXER_DB` | -40, 12 | default 0 dB is stored as 0.7692308 = 40/52. Only that ratio is proven |
+| `MIN_MIXER_DB`, `MAX_MIXER_DB` | -40, 12 | read on the unit by the owner for a row's output level [E9]; default 0 dB is stored as 0.7692308 = 40/52. At the lowest position the unit shows "off" |
+| `MIN_CABSIM_DB`, `MAX_CABSIM_DB` | -40, 6 | read on the unit by the owner for the LEVEL of a cabinet [E9]; the stored default 0.4999999 is then 0.000 dB with its skew, 4.9594844 |
 | `MIN_TEMPO`, `MAX_TEMPO` | 40, 240 | 201 steps; stored 0.4 is then 120 BPM |
 | `MIN_EQ_FREQ`, `MAX_EQ_FREQ` | 20, 20000 | its skew, 0.17722914651016206, puts the middle exactly 400 above the lower end for this range |
 
-Everything else is unknown: `MIN_`/`MAX_CABSIM_DB`, `_FXLOOP_IN_GAIN_DB`,
+Everything else is unknown: `MIN_`/`MAX_FXLOOP_IN_GAIN_DB`,
 `_FXLOOP_OUT_GAIN_DB`, `_INPUT_TRIM`, and the skew `LOG_SKEW`. A client MUST
 NOT guess: such a parameter, and any with a constant not listed here, has no
 known scale and only its wire value.
@@ -1050,8 +1051,7 @@ A client SHOULD:
     announcement is part of the only connect order that worked [E6]; whether
     the answer itself is required was not isolated.
 12. **Catalogue constants** (Section 7.8): the values of the constants without
-    one, the exact range of `MIN_MIXER_DB`/`MAX_MIXER_DB`, and the parameter
-    each model carries beyond its catalogue entry.
+    one, and the parameter each model carries beyond its catalogue entry.
 13. **Encryption:** how `License` and `CloudLogin` payloads are encrypted.
     Deliberately out of scope.
 
@@ -1067,6 +1067,7 @@ A client SHOULD:
 | E6 | `qc -trace` runs of this repository's client against the same unit, 2026-12-31/2027-01-01: `minimal`, `burst` (both failed, Section 6.3), and `cc` with default request IDs, with `-request-id-base 1` and with `-read-ids on` (all connected); one `qc watch` session tracking on-unit bypass toggles and scene switches | client behaviour on hardware |
 | E7 | `qc -trace` write runs of this repository's client against the same unit, 2027-01-01: `scene G`/`H`, `bypass 2B/8 on`/`off` (also with `-request-id-base 1`), `mute 2B on`/`off`, `gate 2A off`/`on`, each confirmed on the unit's screen by the owner | client writes on hardware |
 | E8 | the owner's use of the library against the same unit through the `quad-cortex` lexmechanic, 2027-01-01 | Parameter writes and preset switching worked. The threshold of a noise gate (model 16003) at 2A/4 shows -63 dB at the wire value 0.486. |
+| E9 | the owner's reading of the unit's screen, 2027-01-01 | A row's output level goes from -40 dB, shown as "off", to +12 dB; the LEVEL of a cabinet from -40 to 6 dB. |
 | E2 | `-trace` logs of four qcbypass sessions against the same unit, 2026-12-31: `disable`, `enable`, a status check, and an `enable` on an enabled block (`output`) | device behaviour toward a non-Cortex-Control host |
 
 The captures contain the unit's identity and the owner's library, so they are
