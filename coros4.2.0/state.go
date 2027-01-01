@@ -100,7 +100,7 @@ func (s State) OutputMuted(r Row) bool {
 }
 
 // NoiseGate reports whether row r's input noise gate is on in the active
-// scene (protocol.md 9.8; the polarity rests on the owner's account).
+// scene (protocol.md 9.8).
 func (s State) NoiseGate(r Row) bool {
 	if s.grid == nil || !r.Valid() {
 		return false

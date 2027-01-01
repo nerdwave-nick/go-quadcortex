@@ -260,9 +260,7 @@ func (d *Device) SetOutputMuted(ctx context.Context, r Row, muted bool) error {
 }
 
 // SetNoiseGate switches row r's input noise gate on or off
-// (protocol.md 9.8). The polarity (1 = on) rests on the owner's account and
-// the unsaved-changes flag; it has not been checked by reading the preset
-// back on hardware.
+// (protocol.md 9.8). Both directions were confirmed on hardware.
 func (d *Device) SetNoiseGate(ctx context.Context, r Row, on bool) error {
 	return d.rowControl(ctx, "SetNoiseGate", r, false, noiseGateParam, on,
 		func(st State) bool { return st.NoiseGate(r) == on })
