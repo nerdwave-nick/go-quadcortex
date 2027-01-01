@@ -166,7 +166,7 @@ func TestChanges(t *testing.T) {
 		{[]string{"mute", "2b", "on"}, func(u *fakeqc.Unit) bool { return u.OutputParam(3, 2) == 1 },
 			[]string{"row 2B output muted: yes (read back)", "check:    MATCH (muted yes)"}},
 		{[]string{"gate", "2A", "off"}, func(u *fakeqc.Unit) bool { return u.InputParam(2, 1) == 0 },
-			[]string{"note:     the polarity", "check:    MATCH (off)"}},
+			[]string{"row 2A noise gate: off (read back)", "check:    MATCH (off)"}},
 		{[]string{"param", "1A/1", "2", "0.25"}, func(u *fakeqc.Unit) bool { return u.Param(0, 0, 2) == 0.25 },
 			[]string{"check:    MATCH (0.25)"}},
 		{[]string{"add", "1A/2", "16005"}, func(u *fakeqc.Unit) bool { return u.Model(0, 1) == 16005 },

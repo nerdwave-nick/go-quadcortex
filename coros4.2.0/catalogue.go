@@ -267,16 +267,20 @@ func clamp(x, lo, hi float64) float64 { return min(max(x, lo), hi) }
 // constants are the named constants whose values follow from evidence
 // (protocol.md 7.8). Any other name is unknown, and never guessed.
 var constants = map[string]float64{
-	"MIN_EQ_DB":     -12,
-	"MAX_EQ_DB":     12,
-	"MIN_MIXER_DB":  -40,
-	"MAX_MIXER_DB":  12,
-	"MIN_CABSIM_DB": -40,
-	"MAX_CABSIM_DB": 6,
-	"MIN_TEMPO":     40,
-	"MAX_TEMPO":     240,
-	"MIN_EQ_FREQ":   20,
-	"MAX_EQ_FREQ":   20000,
+	"MIN_EQ_DB":              -12,
+	"MAX_EQ_DB":              12,
+	"MIN_MIXER_DB":           -40,
+	"MAX_MIXER_DB":           12,
+	"MIN_CABSIM_DB":          -40,
+	"MAX_CABSIM_DB":          6,
+	"MIN_FXLOOP_OUT_GAIN_DB": -40,
+	"MAX_FXLOOP_OUT_GAIN_DB": 0,
+	"MIN_FXLOOP_IN_GAIN_DB":  -40,
+	"MAX_FXLOOP_IN_GAIN_DB":  12,
+	"MIN_TEMPO":              40,
+	"MAX_TEMPO":              240,
+	"MIN_EQ_FREQ":            20,
+	"MAX_EQ_FREQ":            20000,
 }
 
 // number parses a finite number.
