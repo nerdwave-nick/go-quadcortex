@@ -144,6 +144,21 @@ real := p.Decode(v)                           // wire value → real value
   One whose labels depend on the preset (`Dynamic`) has neither `Labels` nor a
   known scale: the device sends its list with the block.
 
+### Sources
+
+A parameter that chooses a sidechain source has no labels in the catalogue; what it
+offers depends on the preset (protocol.md 7.9). The state carries the list:
+
+```go
+p := block.Params[i]                          // Param; p.Sources is nil for every other parameter
+p.Sources                                     // []Source{Name string, Cell Cell, IsBlock bool}, in the unit's order
+v, err := p.EncodeSource(k)                   // position → wire value for SetParameter
+k, ok := p.Source()                           // position the active scene's value stands at, if on one
+```
+
+Snapshots stay immutable and cheap: lists are shared, never modified. A
+changed list is a change of its block.
+
 ### Connecting
 
 - `Connect(ctx, transport, ...Option)`. Useful options:
