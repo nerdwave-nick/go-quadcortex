@@ -698,6 +698,7 @@ be missing.
 | `min_string`, `mid_string`, `max_string` | shown instead of the number at that end or the middle, such as `OFF` |
 | `showAsInteger` | `true`: shown without decimals |
 | `hidden` | `true`: not shown to the user |
+| `dynamic` | `true`: a selector whose labels depend on the preset (20 parameters, all choosing a sidechain source). See below |
 | `xValues`, `yValues` | the curve as points: wire values and the real values they stand for |
 
 **From wire value to real value.** A parameter travels as `v` in 0..1
@@ -716,6 +717,11 @@ be missing.
   The formula gives 0.4856.
 - A selector with `n` labels stands at label `k` (from 0) at `v = k/(n-1)`
   (42 of 42 captured values).
+- A parameter with `dynamic="true"` lists 45 labels, but the device sends a list
+  of its own for the block, in `Param.dynamic_steps`: about 15 entries with
+  other names for the one observed (model 30002, parameter 21). How its wire
+  value relates to either list isn't known; the only captured value is 0. A
+  client MUST treat it as having neither labels nor a known scale.
 - With `xValues` and `yValues`, interpolate linearly between the points. This
   follows from the attributes alone; no captured value proves it, so a client
   MUST say so.
