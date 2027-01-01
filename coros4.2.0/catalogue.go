@@ -316,14 +316,19 @@ func span(lo, hi float64) bool { return lo < hi && !math.IsInf(hi-lo, 0) }
 // skewScale returns the scale for the min, max and skew attributes, not
 // known if any of them isn't usable.
 func skewScale(minimum, maximum, skew string) scale {
-	s := scale{skew: 1}
-	if sk := strings.TrimSpace(skew); sk != "" && sk != "LIN_SKEW" {
+	var s scale
+	var okMin, okMax bool
+	switch sk := strings.TrimSpace(skew); sk {
+	case "", "LIN_SKEW":
+		s.skew = 1
+	case "LOG_SKEW":
+		s.skew = 0.3
+	default:
 		var ok bool
 		if s.skew, ok = number(sk); !ok || s.skew <= 0 {
 			return scale{}
 		}
 	}
-	var okMin, okMax bool
 	s.min, okMin = realValue(minimum)
 	s.max, okMax = realValue(maximum)
 	if !okMin || !okMax || !span(s.min, s.max) {
