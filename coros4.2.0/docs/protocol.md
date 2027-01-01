@@ -778,6 +778,19 @@ selector whose source is removed, or moves within the list, was not
 observed: a client MUST take the value and the list only as the device last
 sent them.
 
+A value means nothing without the list it was made for. When a list arrives
+that differs from the one held, and not with a value for every scene the
+parameter keeps one for, the client MUST NOT keep the other scenes' values:
+it reads the live preset anew (Section 7.5), as for any message it can't
+apply.
+
+**Writing during a change.** After a block is added or removed on the unit,
+the new lists came 0.57 s after the `UndoRedo` that announced the change
+[E4 39.498 ← UndoRedo, 40.067 ← Grid]. A source written in between is a
+position in a list that is about to change. A client that must be sure checks,
+once any such list would have arrived, that the value still stands for the
+source it meant.
+
 ## 8. Pushes
 
 The device sends these without being asked at that moment. A client MUST
