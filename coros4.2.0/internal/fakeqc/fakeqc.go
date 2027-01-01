@@ -36,6 +36,14 @@ const (
 	OutputControlHash = 23000
 )
 
+// SidechainHash is a model whose parameter SidechainParam chooses a sidechain
+// source. The unit lists the sources with it (protocol.md 7.9). No default
+// preset has one.
+const (
+	SidechainHash  = 7100
+	SidechainParam = 1
+)
+
 // Options change how the Unit behaves. Zero values mean "like the device".
 type Options struct {
 	// RejectVersion answers the version announcement with
