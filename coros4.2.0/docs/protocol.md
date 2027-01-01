@@ -650,6 +650,82 @@ These were all answered during the connect burst [E1 2.228–3.289]:
 
 A client MAY read them. Nothing in this document depends on them.
 
+### 7.8 The model catalogue: `ModelRepoMessage`
+
+The device describes every block model it knows: its name, its parameters,
+their ranges, units and labels. Cortex Control reads it on every connect.
+
+Request `ModelRepo` `READ`; the reply is `ModelRepo` `UPDATE` with
+`model_repo_payload` [E1 1.131 → ModelRepo, 1.983 ← ModelRepo]. The payload
+is a gzip stream holding a tar archive with one file, `ModelRepo.xml`: about
+64 KB compressed, 725 KB as XML. A client MUST cap what it decompresses
+(8 MiB is ample).
+
+**Structure** [E1 1.983 ← ModelRepo]: `<Models>` holds 33 `<Category id name>`,
+those hold 651 `<Model id name …>`, those hold 4865 `<Parameter …>`.
+- `Model.id` is the model's `hash` (Section 7.5). IDs are unique. `tm` names
+  the product it is based on, and may be empty.
+- A model's `<Parameter>` elements are in parameter index order, counting from
+  0, including those of every `type`. Every full model in E1, E3, E4 and E5
+  carried exactly **one parameter more** than the catalogue lists (336 models
+  of 34 kinds). What that last one is isn't known.
+- A model may hold other elements, such as `<Padding>`; ignore them, and
+  attributes not listed here.
+
+**`<Parameter>` attributes.** All are strings; all but `name` and `type` may
+be missing.
+
+| Attribute | Meaning |
+|---|---|
+| `name` | shown name, such as `THRESHOLD`; not unique within a model (215 models repeat one) |
+| `type` | the control drawn for it: `float`, `switch`, `rotarySwitch`, `comboBox`, `fader`, … A `string` or `empty` parameter, and a meter (`grMeter`, `meter`), is not a value to set |
+| `min`, `max` | the real range, as a number or the name of a constant |
+| `skew` | the exponent of the curve, a number, sometimes with spaces around it, or a name; missing, empty or `LIN_SKEW` means 1 |
+| `defaultValue` | the real default; with `xValues` it is the wire value instead |
+| `units` | `dB`, `Hz`, `ms`, `%`, …; may be empty or have spaces around it |
+| `steps`, `stepNames` | the number of positions, and for a selector their comma-separated labels. Where there are labels, their number always equals `steps` (755 parameters) |
+| `min_string`, `mid_string`, `max_string` | shown instead of the number at that end or the middle, such as `OFF` |
+| `showAsInteger` | `true`: shown without decimals |
+| `hidden` | `true`: not shown to the user |
+| `xValues`, `yValues` | the curve as points: wire values and the real values they stand for |
+
+**From wire value to real value.** A parameter travels as `v` in 0..1
+(Section 9.4). With `min`, `max` and skew `s`:
+
+    real = min + (max - min) * v^(1/s)
+    v    = ((real - min) / (max - min))^s
+
+- Checked against every float value of every model in the captures: all lie in
+  0..1, and for 75 of 81 distinct values with `s` other than 1 the real value
+  comes out round to at most three decimals, as do 239 of 241 with `s` = 1.
+  Values equal to the catalogue's default come out as the default in 127
+  cases.
+- Confirmed by the owner on the unit [E8]: `THRESHOLD` of model 16003 has
+  `min` -90, `max` 0, `skew` 0.6, and shows -63 dB at the wire value 0.486.
+  The formula gives 0.4856.
+- A selector with `n` labels stands at label `k` (from 0) at `v = k/(n-1)`
+  (42 of 42 captured values).
+- With `xValues` and `yValues`, interpolate linearly between the points. This
+  follows from the attributes alone; no captured value proves it, so a client
+  MUST say so.
+- The device accepts and keeps any value in between: it does not snap to
+  `steps` [E1 41.273 → Grid, 41.654 ← Grid].
+
+**Named constants.** Some ranges name a constant whose value the catalogue
+does not tell. These follow from evidence:
+
+| Constants | Values | Because |
+|---|---|---|
+| `MIN_EQ_DB`, `MAX_EQ_DB` | -12, 12 | default 0 dB is stored as 0.5; 241 steps; nearly every stored value is then a multiple of 0.1 dB |
+| `MIN_MIXER_DB`, `MAX_MIXER_DB` | -40, 12 | default 0 dB is stored as 0.7692308 = 40/52. Only that ratio is proven |
+| `MIN_TEMPO`, `MAX_TEMPO` | 40, 240 | 201 steps; stored 0.4 is then 120 BPM |
+| `MIN_EQ_FREQ`, `MAX_EQ_FREQ` | 20, 20000 | its skew, 0.17722914651016206, puts the middle exactly 400 above the lower end for this range |
+
+Everything else is unknown: `MIN_`/`MAX_CABSIM_DB`, `_FXLOOP_IN_GAIN_DB`,
+`_FXLOOP_OUT_GAIN_DB`, `_INPUT_TRIM`, and the skew `LOG_SKEW`. A client MUST
+NOT guess: such a parameter, and any with a constant not listed here, has no
+known scale and only its wire value.
+
 ## 8. Pushes
 
 The device sends these without being asked at that moment. A client MUST
@@ -956,7 +1032,10 @@ A client SHOULD:
 11. **The device's `Version` `READ`** (Section 7.1): answering it with the
     announcement is part of the only connect order that worked [E6]; whether
     the answer itself is required was not isolated.
-12. **Encryption:** how `License` and `CloudLogin` payloads are encrypted.
+12. **Catalogue constants** (Section 7.8): the values of the constants without
+    one, the exact range of `MIN_MIXER_DB`/`MAX_MIXER_DB`, and the parameter
+    each model carries beyond its catalogue entry.
+13. **Encryption:** how `License` and `CloudLogin` payloads are encrypted.
     Deliberately out of scope.
 
 ## 12. Evidence
@@ -970,6 +1049,7 @@ A client SHOULD:
 | E5 | fourth USB capture (Linux usbmon, pcap) of the same unit, 2026-12-31, one Cortex Control session of about 18 s | Cortex Control connected and stayed idle. The owner switched presets on the unit, position 0 → 1 → 0 in one setlist. |
 | E6 | `qc -trace` runs of this repository's client against the same unit, 2026-12-31/2027-01-01: `minimal`, `burst` (both failed, Section 6.3), and `cc` with default request IDs, with `-request-id-base 1` and with `-read-ids on` (all connected); one `qc watch` session tracking on-unit bypass toggles and scene switches | client behaviour on hardware |
 | E7 | `qc -trace` write runs of this repository's client against the same unit, 2027-01-01: `scene G`/`H`, `bypass 2B/8 on`/`off` (also with `-request-id-base 1`), `mute 2B on`/`off`, `gate 2A off`/`on`, each confirmed on the unit's screen by the owner | client writes on hardware |
+| E8 | the owner's use of the library against the same unit through the `quad-cortex` lexmechanic, 2027-01-01 | Parameter writes and preset switching worked. The threshold of a noise gate (model 16003) at 2A/4 shows -63 dB at the wire value 0.486. |
 | E2 | `-trace` logs of four qcbypass sessions against the same unit, 2026-12-31: `disable`, `enable`, a status check, and an `enable` on an enabled block (`output`) | device behaviour toward a non-Cortex-Control host |
 
 The captures contain the unit's identity and the owner's library, so they are
