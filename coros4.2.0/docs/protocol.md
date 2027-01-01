@@ -691,7 +691,7 @@ be missing.
 | `name` | shown name, such as `THRESHOLD`; not unique within a model (215 models repeat one) |
 | `type` | the control drawn for it: `float`, `switch`, `rotarySwitch`, `comboBox`, `fader`, … A `string` or `empty` parameter, and a meter (`grMeter`, `meter`), is not a value to set |
 | `min`, `max` | the real range, as a number or the name of a constant |
-| `skew` | the exponent of the curve, a number, sometimes with spaces around it, or a name; missing, empty or `LIN_SKEW` means 1 |
+| `skew` | the exponent of the curve, a number, sometimes with spaces around it, or a name; missing, empty or `LIN_SKEW` means 1, and `LOG_SKEW` means 0.3 [E12] |
 | `defaultValue` | the real default; with `xValues` it is the wire value instead |
 | `units` | `dB`, `Hz`, `ms`, `%`, …; may be empty or have spaces around it |
 | `steps`, `stepNames` | the number of positions, and for a selector their comma-separated labels. Where there are labels, their number always equals `steps` (755 parameters) |
@@ -715,6 +715,9 @@ be missing.
 - Confirmed by the owner on the unit [E8]: `THRESHOLD` of model 16003 has
   `min` -90, `max` 0, `skew` 0.6, and shows -63 dB at the wire value 0.486.
   The formula gives 0.4856.
+- `LOG_SKEW` is 0.3: the FREQ of an envelope filter, from 20 to 10000 Hz with
+  that skew, shows 1010 Hz at the wire value 0.5 [E12], and the formula gives
+  1010.1 with 0.3. (A skew of 0.29998 would give 1010 exactly.)
 - A selector with `n` labels stands at label `k` (from 0) at `v = k/(n-1)`
   (42 of 42 captured values).
 - A parameter with `dynamic="true"` lists 45 labels, but they are not the ones
@@ -739,8 +742,7 @@ does not tell. These follow from evidence:
 | `MIN_TEMPO`, `MAX_TEMPO` | 40, 240 | 201 steps; stored 0.4 is then 120 BPM |
 | `MIN_EQ_FREQ`, `MAX_EQ_FREQ` | 20, 20000 | its skew, 0.17722914651016206, puts the middle exactly 400 above the lower end for this range |
 
-Everything else is unknown: `MIN_`/`MAX_INPUT_TRIM`, and the skew `LOG_SKEW`.
-A client MUST
+`MIN_`/`MAX_INPUT_TRIM` are unknown. A client MUST
 NOT guess: such a parameter, and any with a constant not listed here, has no
 known scale and only its wire value.
 
@@ -1117,6 +1119,7 @@ A client SHOULD:
 | E9 | the owner's reading of the unit's screen, 2027-01-01 | A row's output level goes from -40 dB, shown as "off", to +12 dB; the LEVEL of a cabinet from -40 to 6 dB. The level of an FX loop goes from -40 dB, shown as "OFF", to 0 dB for a send and to 12 dB for a return. |
 | E10 | the owner's use of the library against the same unit through the `quad-cortex` lexmechanic, its daemon holding one session, 2027-01-01 | A gate's threshold read -63 dB, and -33.76 dB after the owner turned the knob on the unit. |
 | E11 | fifth USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 on the same unit, 2027-01-01, begun during a session, about 47 s | The owner chose six sidechain sources for a compressor at wire row 1, column 3, removed it, added one of model 5034 in its place, chose four more, and removed it. |
+| E12 | the owner's reading of the unit's screen, 2027-01-01 | The FREQ of an envelope filter shows 1010 Hz at the wire value 0.5, and 10 kHz at the highest position. The owner gave 50 Hz as the lowest; the catalogue says 20, and 50 for the default. |
 | E2 | `-trace` logs of four qcbypass sessions against the same unit, 2026-12-31: `disable`, `enable`, a status check, and an `enable` on an enabled block (`output`) | device behaviour toward a non-Cortex-Control host |
 
 The captures contain the unit's identity and the owner's library, so they are
