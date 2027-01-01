@@ -155,9 +155,8 @@ the preset (`Dynamic`), such as a sidechain source. `Settable` tells values from
 - **Per-scene writes.** For a column whose bypass is per scene, or a
   parameter with one value per scene, which scenes a single write changes is
   unknown. The client assumes the active scene.
-- **Parts of the catalogue.** That a scale given as points
-  (`ParamInfo.Interpolated`) is linear between them, and the exact range of
-  mixer levels: -40 to 12 dB fits, but only the ratio is proven.
+- **Curves in the catalogue.** That a scale given as points
+  (`ParamInfo.Interpolated`) is linear between them was never checked.
 - **Keepalive timeout.** How long the unit waits without a keepalive is
   unknown; the client sends one every second.
 - **Other CorOS releases.** `Identity().Supported()` reports whether the

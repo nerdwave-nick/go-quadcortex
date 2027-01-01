@@ -88,7 +88,7 @@ func TestParseCatalogueAttributes(t *testing.T) {
 		t.Errorf("param = %+v", p)
 	}
 	// A default is known even where the scale isn't.
-	p = parseParam(t, `type="float" min="MIN_CABSIM_DB" max="MAX_CABSIM_DB" defaultValue="-3"`)
+	p = parseParam(t, `type="float" min="MIN_INPUT_TRIM" max="MAX_INPUT_TRIM" defaultValue="-3"`)
 	if p.Scaled() || p.Default != -3 || !p.HasDefault || p.Min != 0 || p.Max != 0 {
 		t.Errorf("param = %+v", p)
 	}
@@ -195,6 +195,7 @@ func TestParamScale(t *testing.T) {
 		{`min="MIN_EQ_DB" max="MAX_EQ_DB"`, 0, 0.5},
 		{`min=" MIN_EQ_DB " max=" MAX_EQ_DB "`, 6, 0.75},
 		{`min="MIN_MIXER_DB" max="MAX_MIXER_DB"`, 0, 0.7692308},
+		{`min="MIN_CABSIM_DB" max="MAX_CABSIM_DB" skew="4.9594844"`, 0, 0.4999999},
 		{`min="MIN_TEMPO" max="MAX_TEMPO"`, 120, 0.4},
 		{`min="MIN_EQ_FREQ" max="MAX_EQ_FREQ" skew="0.17722914651016206"`, 420, 0.5},
 		{`xValues="0,0.5,1" yValues="0,100,1000"`, 50, 0.25},
@@ -227,6 +228,17 @@ func TestParamScale(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The stored default of a cabinet's level is 0 dB (protocol.md 7.8).
+func TestParamCabinetLevel(t *testing.T) {
+	p := parseParam(t, `type="float" min="MIN_CABSIM_DB" max="MAX_CABSIM_DB" skew="4.9594844" defaultValue="0" units="dB"`)
+	if p.Min != -40 || p.Max != 6 {
+		t.Errorf("range %v to %v", p.Min, p.Max)
+	}
+	if db, ok := p.Decode(0.4999999); !ok || math.Abs(db) > 0.001 {
+		t.Errorf("Decode(0.4999999) = %v, %v", db, ok)
 	}
 }
 
@@ -289,7 +301,6 @@ func TestParamWithoutScale(t *testing.T) {
 		`min="NaN" max="1"`, `min="0" max="Inf"`, `min="-inf" max="0"`, `min="0" max="1e999"`,
 		`min="-1.7e308" max="1.7e308"`,
 		`min="0" max="1x"`, `min="0" max="1,5"`,
-		`min="MIN_CABSIM_DB" max="MAX_CABSIM_DB"`,
 		`min="MIN_FXLOOP_IN_GAIN_DB" max="MAX_FXLOOP_IN_GAIN_DB"`,
 		`min="MIN_FXLOOP_OUT_GAIN_DB" max="MAX_FXLOOP_OUT_GAIN_DB"`,
 		`min="MIN_INPUT_TRIM" max="MAX_INPUT_TRIM"`,

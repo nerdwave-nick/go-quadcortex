@@ -148,9 +148,8 @@ func (c *Catalogue) params(m catalogueModel) []ParamInfo {
 
 // Scaled reports whether the parameter's scale is known, so that Encode and
 // Decode work. It isn't where the catalogue gives no range or names a
-// constant whose value isn't known, or if the parameter is Dynamic; such a parameter has only its wire value.
-// The range of mixer levels (-40 to 12 dB) is the likeliest reading of a
-// constant of which only the ratio is proven (protocol.md 7.8).
+// constant whose value isn't known, or if the parameter is Dynamic; such a
+// parameter has only its wire value.
 func (p ParamInfo) Scaled() bool { return p.scale.known }
 
 // Interpolated reports whether the scale is a curve given as points, between
@@ -268,14 +267,16 @@ func clamp(x, lo, hi float64) float64 { return min(max(x, lo), hi) }
 // constants are the named constants whose values follow from evidence
 // (protocol.md 7.8). Any other name is unknown, and never guessed.
 var constants = map[string]float64{
-	"MIN_EQ_DB":    -12,
-	"MAX_EQ_DB":    12,
-	"MIN_MIXER_DB": -40,
-	"MAX_MIXER_DB": 12,
-	"MIN_TEMPO":    40,
-	"MAX_TEMPO":    240,
-	"MIN_EQ_FREQ":  20,
-	"MAX_EQ_FREQ":  20000,
+	"MIN_EQ_DB":     -12,
+	"MAX_EQ_DB":     12,
+	"MIN_MIXER_DB":  -40,
+	"MAX_MIXER_DB":  12,
+	"MIN_CABSIM_DB": -40,
+	"MAX_CABSIM_DB": 6,
+	"MIN_TEMPO":     40,
+	"MAX_TEMPO":     240,
+	"MIN_EQ_FREQ":   20,
+	"MAX_EQ_FREQ":   20000,
 }
 
 // number parses a finite number.
