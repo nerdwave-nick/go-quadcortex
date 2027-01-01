@@ -666,9 +666,20 @@ those hold 651 `<Model id name …>`, those hold 4865 `<Parameter …>`.
 - `Model.id` is the model's `hash` (Section 7.5). IDs are unique. `tm` names
   the product it is based on, and may be empty.
 - A model's `<Parameter>` elements are in parameter index order, counting from
-  0, including those of every `type`. Every full model in E1, E3, E4 and E5
+  0, including those of every `type`.
+- **Clones.** A model with a `clones` attribute (202 of them, most cabinets)
+  starts from the parameters of the model with that ID, and lists only what
+  differs. Each of its `<Parameter>` elements with a `replaces` attribute, a
+  decimal index, takes the place of the whole parameter at that index; one
+  without `replaces` is appended. Every `replaces` of a clone is such an index
+  within its base, no base is itself a clone, and a replacement always repeats
+  the range, curve and labels of what it replaces. A clone whose base is
+  missing, is a clone or doesn't have the index has no known parameters. In a model
+  without `clones`, `replaces` means something else (names, for models that
+  supersede older ones): ignore it.
+- With clones resolved this way, every full model in E1, E3, E4 and E5
   carried exactly **one parameter more** than the catalogue lists (336 models
-  of 34 kinds). What that last one is isn't known.
+  of 34 kinds, two of them clones). What that last one is isn't known.
 - A model may hold other elements, such as `<Padding>`; ignore them, and
   attributes not listed here.
 
