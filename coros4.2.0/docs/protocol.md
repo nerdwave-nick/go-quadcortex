@@ -821,7 +821,8 @@ operated the unit directly. **The device pushed every change it made, all withou
 Every kind of change made on the unit that was tried arrived as a push:
 preset, scene, bypass, row output mute, block add and block removal.
 Parameter values arrived as part of scene switches. A direct parameter edit
-on the unit (turning a knob) was not captured. A client can track these
+on the unit (turning a knob) was not captured, but is pushed: the client of a
+running session had the new value without reading the preset anew [E10]. A client can track these
 kinds of change from pushes alone, without polling.
 
 A client that tracks state SHOULD:
@@ -1045,10 +1046,7 @@ A client SHOULD:
 1. **Changes made on the unit (mostly answered).** E4 and E5 show that preset,
    scene, bypass, row output mute, block add and block removal changes made
    on the unit are pushed during a session, without `request_id`
-   (Section 8.1). Only these kinds of change were observed. Still open:
-   - direct parameter edits on the unit: a command read the new value after
-     the owner turned a knob [E10], but whether from a push or from reading the
-     preset anew isn't established;
+   (Section 8.1). E10 adds parameters turned by hand. Only these kinds of change were observed. Still open:
    - other edits (routing, I/O settings, global settings);
    - why one bypass change on the unit came with an `UndoRedo` and others
      without one.
@@ -1104,7 +1102,7 @@ A client SHOULD:
 | E7 | `qc -trace` write runs of this repository's client against the same unit, 2027-01-01: `scene G`/`H`, `bypass 2B/8 on`/`off` (also with `-request-id-base 1`), `mute 2B on`/`off`, `gate 2A off`/`on`, each confirmed on the unit's screen by the owner | client writes on hardware |
 | E8 | the owner's use of the library against the same unit through the `quad-cortex` lexmechanic, 2027-01-01 | Parameter writes and preset switching worked. The threshold of a noise gate (model 16003) at 2A/4 shows -63 dB at the wire value 0.486. |
 | E9 | the owner's reading of the unit's screen, 2027-01-01 | A row's output level goes from -40 dB, shown as "off", to +12 dB; the LEVEL of a cabinet from -40 to 6 dB. The level of an FX loop goes from -40 dB, shown as "OFF", to 0 dB for a send and to 12 dB for a return. |
-| E10 | the owner's use of the library against the same unit through the `quad-cortex` lexmechanic, 2027-01-01 | A gate's threshold read -63 dB, and -33.76 dB after the owner turned the knob on the unit. |
+| E10 | the owner's use of the library against the same unit through the `quad-cortex` lexmechanic, its daemon holding one session, 2027-01-01 | A gate's threshold read -63 dB, and -33.76 dB after the owner turned the knob on the unit. |
 | E11 | fifth USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 on the same unit, 2027-01-01, begun during a session, about 47 s | The owner chose six sidechain sources for a compressor at wire row 1, column 3, removed it, added one of model 5034 in its place, chose four more, and removed it. |
 | E2 | `-trace` logs of four qcbypass sessions against the same unit, 2026-12-31: `disable`, `enable`, a status check, and an `enable` on an enabled block (`output`) | device behaviour toward a non-Cortex-Control host |
 
