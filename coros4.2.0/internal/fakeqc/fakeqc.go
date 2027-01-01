@@ -53,6 +53,10 @@ type Options struct {
 	IgnoreWrites bool
 	// IgnoreReads leaves READs unanswered.
 	IgnoreReads bool
+	// ModelRepo is the model_repo_payload the unit answers a ModelRepo READ
+	// with. Nil means PackCatalogue(Catalogue), and an empty slice a reply
+	// without a payload.
+	ModelRepo []byte
 	// Silent drops everything the unit would send.
 	Silent bool
 	// DirtyDelay is the delay of PresetDirty pushes (default 150 ms).

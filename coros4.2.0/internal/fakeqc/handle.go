@@ -186,13 +186,15 @@ func (u *Unit) read(t wire.Type, rid uint64, hasRID bool) {
 		}
 		return
 	case wire.TypeModelRepo:
-		// A large reply: about 64 KB in one uncompressed frame, the
-		// payload a gzip stream of its own (protocol.md 3.4, 3.5).
-		payload := make([]byte, 64000)
-		for i := range payload {
-			payload[i] = byte(i * 7)
+		// One uncompressed frame, the payload a gzip stream of its own
+		// (protocol.md 3.4, 7.8).
+		repo := &pb.ModelRepoMessage{Action: pb.MessageAction_UPDATE, ModelRepoPayload: u.opts.ModelRepo}
+		if repo.ModelRepoPayload == nil {
+			repo.ModelRepoPayload = defaultCatalogue()
+		} else if len(repo.ModelRepoPayload) == 0 {
+			repo.ModelRepoPayload = nil
 		}
-		m = &pb.ModelRepoMessage{Action: pb.MessageAction_UPDATE, ModelRepoPayload: payload}
+		m = repo
 	case wire.TypeSetlistPosition:
 		m = u.position()
 	case wire.TypeScene:
