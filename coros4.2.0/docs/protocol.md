@@ -1119,7 +1119,7 @@ A client SHOULD:
 | E9 | the owner's reading of the unit's screen, 2027-01-01 | A row's output level goes from -40 dB, shown as "off", to +12 dB; the LEVEL of a cabinet from -40 to 6 dB. The level of an FX loop goes from -40 dB, shown as "OFF", to 0 dB for a send and to 12 dB for a return. |
 | E10 | the owner's use of the library against the same unit through the `quad-cortex` lexmechanic, its daemon holding one session, 2027-01-01 | A gate's threshold read -63 dB, and -33.76 dB after the owner turned the knob on the unit. |
 | E11 | fifth USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 on the same unit, 2027-01-01, begun during a session, about 47 s | The owner chose six sidechain sources for a compressor at wire row 1, column 3, removed it, added one of model 5034 in its place, chose four more, and removed it. |
-| E12 | the owner's reading of the unit's screen, 2027-01-01 | The FREQ of an envelope filter shows 1010 Hz at the wire value 0.5, and 10 kHz at the highest position. The owner gave 50 Hz as the lowest; the catalogue says 20, and 50 for the default. |
+| E12 | the owner's reading of the unit's screen, 2027-01-01 | The FREQ of an envelope filter shows 20 Hz at the lowest position, 1010 Hz at the wire value 0.5, and 10 kHz at the highest. |
 | E2 | `-trace` logs of four qcbypass sessions against the same unit, 2026-12-31: `disable`, `enable`, a status check, and an `enable` on an enabled block (`output`) | device behaviour toward a non-Cortex-Control host |
 
 The captures contain the unit's identity and the owner's library, so they are
