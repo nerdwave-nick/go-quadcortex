@@ -1,0 +1,68 @@
+name: Go
+
+# gofmt, a tidy go.mod, vet, and the tests with the race detector, for every
+# module, on every pull request and every push to main. The tests use a fake
+# unit and the library's own fixtures; nothing here needs a Quad Cortex. A test
+# of qcschema compiles what it prints with protoc and skips without it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: ${{ matrix.module }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - coros4.2.0
+          - coros4.2.0/tools/qc
+          - coros4.2.0/tools/qcsniff
+          - tools/qcschema
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # The Go version each module asks for, so its go.mod tells the truth.
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "not formatted with gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go mod tidy
+        run: go mod tidy -diff
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: Install protoc
+        if: matrix.module == 'tools/qcschema'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq protobuf-compiler
+          protoc --version
+
+      - name: go test -race
+        run: go test -race ./...
