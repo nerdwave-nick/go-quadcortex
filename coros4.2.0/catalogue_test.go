@@ -190,6 +190,8 @@ func TestParamScale(t *testing.T) {
 		{`min="0" max="10" skew=""`, 2.5, 0.25},          // empty
 		{`min="0" max="10" skew="LIN_SKEW"`, 2.5, 0.25},  // named
 		{`min="0" max="10" skew=" LIN_SKEW "`, 2.5, .25}, // named, spaces
+		{`min="20" max="10000" skew="LOG_SKEW"`, 1010.1, 0.5},
+		{`min="20" max="10000" skew=" LOG_SKEW "`, 1010.1, 0.5},
 		{`min="0" max="10" skew="2"`, 5, 0.25},
 		{`min="-1e1" max="1e1"`, 0, 0.5},
 		{`min="MIN_EQ_DB" max="MAX_EQ_DB"`, 0, 0.5},
@@ -241,6 +243,14 @@ func TestParamCabinetLevel(t *testing.T) {
 	}
 	if db, ok := p.Decode(0.4999999); !ok || math.Abs(db) > 0.001 {
 		t.Errorf("Decode(0.4999999) = %v, %v", db, ok)
+	}
+}
+
+// The unit shows 1010 Hz for this one (protocol.md 7.8 [E12]).
+func TestParamLogSkew(t *testing.T) {
+	p := parseParam(t, `type="float" min="20" max="10000" skew="LOG_SKEW" units="Hz"`)
+	if hz, ok := p.Decode(0.5); !ok || math.Abs(hz-1010.1) > 0.1 {
+		t.Errorf("Decode(0.5) = %v, %v", hz, ok)
 	}
 }
 
@@ -305,7 +315,7 @@ func TestParamWithoutScale(t *testing.T) {
 		`min="0" max="1x"`, `min="0" max="1,5"`,
 		`min="MIN_INPUT_TRIM" max="MAX_INPUT_TRIM"`,
 		`min="MIN_EQ_DB" max="MAX_SOMETHING"`, `min="min_eq_db" max="MAX_EQ_DB"`,
-		`min="0" max="1" skew="LOG_SKEW"`, `min="0" max="1" skew="MAX_EQ_DB"`,
+		`min="0" max="1" skew="SOME_SKEW"`, `min="0" max="1" skew="log_skew"`, `min="0" max="LOG_SKEW"`, `min="0" max="1" skew="MAX_EQ_DB"`,
 		`min="0" max="1" skew="0"`, `min="0" max="1" skew="-1"`, `min="0" max="1" skew="NaN"`, `min="0" max="1" skew="Inf"`,
 		`min="0" max="1" xValues="0,1"`, `min="0" max="1" yValues="0,1"`,
 		`min="0" max="1" xValues="0,1" yValues="0,1,2"`,
