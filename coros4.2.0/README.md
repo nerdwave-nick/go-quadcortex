@@ -15,19 +15,21 @@ specification covers:
 
 | Operation | Method | Evidence |
 |---|---|---|
-| switch scene | `SetScene` | observed |
-| recall a preset | `RecallPreset` | observed; factory presets unconfirmed |
-| bypass or enable a block | `SetBypass` | observed |
-| change a block parameter | `SetParameter` | observed |
-| mute or unmute a row's output | `SetOutputMuted` | observed |
-| switch a row input's noise gate | `SetNoiseGate` | observed; polarity unconfirmed |
+| switch scene | `SetScene` | confirmed |
+| recall a preset | `RecallPreset` | confirmed; factory presets unconfirmed |
+| bypass or enable a block | `SetBypass` | confirmed |
+| change a block parameter | `SetParameter` | confirmed |
+| mute or unmute a row's output | `SetOutputMuted` | confirmed |
+| switch a row input's noise gate | `SetNoiseGate` | confirmed |
 | add a block | `AddBlock` | observed |
 | remove a block | `RemoveBlock` | observed |
 
 "Observed" means Cortex Control was captured doing it on a unit running
-CorOS 4.2.0 ([docs/protocol.md](docs/protocol.md), Section 9). This library
-has not yet been run against hardware; [`tools/qc`](tools/qc) is the tool
-for that check.
+CorOS 4.2.0 ([docs/protocol.md](docs/protocol.md), Section 9). "Confirmed"
+means this library has also done it on such a unit, and its owner saw the
+result (Section 12, E7 and E8). So far that is one unit. The default connect
+sequence connected to it every time (E6). [`tools/qc`](tools/qc) is the tool
+for checking another one.
 
 There is no input mute: the Quad Cortex can't mute an input directly. To
 silence a source, mute the output of the row it runs through.
@@ -108,28 +110,53 @@ reads the state back and decides. Errors wrap sentinels to test with
 - `ErrNotAcknowledged`: no echo, and the unit doesn't show the change.
 - `ErrUnconfirmedWrite`: the write may have reached the unit, but its
   outcome is unknown. Read the state before retrying.
-- `ErrTimeout`, `ErrRejected`, `ErrDisconnected`, `ErrClosed`.
+- `ErrTimeout`, `ErrRejected`, `ErrDisconnected`, `ErrClosed`, `ErrCatalogue`.
 
 Reconnecting is the caller's job: after `Disconnected`, call `Connect` again.
 See the package documentation for the runnable examples.
 
+## The catalogue
+
+A block's parameters are numbered, and their values run from 0 to 1. The unit
+itself knows what they mean, and `Device.Catalogue` returns that: each model's
+name and its parameters' names, ranges, units, defaults and labels.
+
+```go
+cat, err := dev.Catalogue(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+block, _ := dev.State().Block(cell)
+model, _ := cat.Model(block.Model)
+
+p := model.Params[0]       // THRESHOLD, -90 to 0 dB
+v, err := p.Encode(-63)    // 0.4856; ErrInvalid outside the range
+if err != nil {
+	log.Fatal(err)
+}
+err = dev.SetParameter(ctx, cell, p.Index, v)
+db, ok := p.Decode(v)      // -63, but for the rounding of a float32
+```
+
+Selectors have `Labels`, with `EncodeLabel` and `LabelAt`. The library never
+guesses: where the catalogue names a limit whose value isn't known, `Scaled`
+reports false, `Encode` fails and `Decode` returns false, and the parameter
+has only its wire value. The same goes for a selector whose labels depend on
+the preset (`Dynamic`), such as a sidechain source. `Settable` tells values from texts and meters.
+`ParseCatalogue` parses a payload without a unit.
+
 ## What is unconfirmed
 
-- **Connect sequence.** The first hardware run failed: with the identity
-  READ followed at once by the state READs (`WithReadBurst`, `Minimal`), the
-  unit sent its identity and then answered nothing. The default is now
-  `CortexControl`, which repeats Cortex Control's observed order one step at
-  a time and sends READs without request IDs, as Cortex Control does.
-  Whether that is enough, and whether request IDs from 2³² are accepted, is
-  what the next hardware run checks (`qc -connect`, `-read-ids`,
-  `-request-id-base`).
+- **Other connect sequences.** Only the default, `CortexControl`, works on
+  hardware. With `WithReadBurst` and `Minimal` the unit sent its identity and
+  then answered nothing (E6); they remain for experiments.
 - **Factory presets.** Recalling one (`PresetRef.Factory`) was never
   observed.
-- **Noise gate polarity.** 1 = on rests on the owner's account and the
-  unsaved-changes flag, not on a read-back.
 - **Per-scene writes.** For a column whose bypass is per scene, or a
   parameter with one value per scene, which scenes a single write changes is
   unknown. The client assumes the active scene.
+- **Curves in the catalogue.** That a scale given as points
+  (`ParamInfo.Interpolated`) is linear between them was never checked.
 - **Keepalive timeout.** How long the unit waits without a keepalive is
   unknown; the client sends one every second.
 - **Other CorOS releases.** `Identity().Supported()` reports whether the
@@ -160,7 +187,7 @@ cd coros4.2.0/tools/qc && go build      # or tools/qcsniff
 
 | Path | Contents |
 |---|---|
-| `.` | package `quadcortex`: connect, state, events, operations |
+| `.` | package `quadcortex`: connect, state, events, operations, catalogue |
 | `hidraw/` | the Linux transport, on [nw-hidraw](https://github.com/nerdwave-nick/nw-hidraw) |
 | `internal/wire/` | report framing, reassembly, message registry |
 | `internal/pb/` | Go code generated from `schema/descriptors.binpb` (`go generate ./internal/pb`) |

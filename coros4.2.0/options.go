@@ -34,10 +34,11 @@ const (
 	CortexControl ConnectSequence = iota
 	// WithReadBurst announces the version unasked, sends Connection true,
 	// then the identity READ and Cortex Control's READ burst without
-	// waiting in between (protocol.md 6.3, second variant).
+	// waiting in between. On hardware it failed: the unit sent its
+	// identity and then answered nothing (protocol.md 6.3).
 	WithReadBurst
 	// Minimal is WithReadBurst with only the reads the client needs
-	// (protocol.md 6.3, first variant). Unconfirmed on hardware.
+	// (protocol.md 6.3). It failed on hardware in the same way.
 	Minimal
 )
 

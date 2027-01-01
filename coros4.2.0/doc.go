@@ -35,6 +35,15 @@
 // of this package (ErrNotAcknowledged, ErrUnconfirmedWrite, ErrInvalid, ...)
 // in an *OpError.
 //
+// # The catalogue
+//
+// Parameters are numbered and their values run from 0 to 1. Device.Catalogue
+// returns what the unit itself knows about its block models: names, ranges,
+// units and labels. A ParamInfo converts between wire values and real ones,
+// where the scale is known.
+//
+// # Limits
+//
 // There is no input mute: the Quad Cortex can't mute an input directly. To
 // silence a source, mute the output of the row it runs through.
 //

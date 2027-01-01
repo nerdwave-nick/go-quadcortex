@@ -53,7 +53,8 @@ type Block struct {
 }
 
 // Param is one block parameter. Values are as the device reports them,
-// usually normalized to 0..1.
+// usually normalized to 0..1; ParamInfo, from Device.Catalogue, turns them
+// into what the user sees.
 type Param struct {
 	Index int
 	// Value is the value in the active scene.
@@ -99,7 +100,7 @@ func (s State) OutputMuted(r Row) bool {
 }
 
 // NoiseGate reports whether row r's input noise gate is on in the active
-// scene (protocol.md 9.8; the polarity rests on the owner's account).
+// scene (protocol.md 9.8).
 func (s State) NoiseGate(r Row) bool {
 	if s.grid == nil || !r.Valid() {
 		return false

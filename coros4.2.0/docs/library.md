@@ -116,6 +116,34 @@ err = dev.RemoveBlock(ctx, cell)
 - Constructors and parsers validate ranges. Operations reject invalid values
   before touching the device.
 
+### The catalogue
+
+What the unit knows about its block models (protocol.md 7.8), so callers can
+use names and real units instead of indexes and 0..1:
+
+```go
+cat, err := dev.Catalogue(ctx)                // kept from the connect; read from the unit if that didn't
+m, ok := cat.Model(block.Model)               // ModelInfo{ID, Name, BasedOn, Params}
+p := m.Params[0]                              // ParamInfo{Index, Name, Unit, Min, Max, Default, Labels, ...}
+v, err := p.Encode(-63)                       // real value → wire value for SetParameter; ErrInvalid outside the range
+real := p.Decode(v)                           // wire value → real value
+```
+
+- `ParseCatalogue([]byte)` takes a `model_repo_payload`, so it can be tested and
+  used without a unit. Parsing is done once, on first use, not during the
+  connect. A malformed catalogue is an error from `Catalogue`, and never
+  breaks a connection.
+- `Catalogue`, `ModelInfo` and `ParamInfo` are immutable and safe to share.
+- `ParamInfo` tells whether its scale is known (`Scaled()`), whether it can be
+  set at all (`Settable()`: not a string, a meter or an empty one), whether the
+  unit hides it (`Hidden`) and what it shows at its ends (`MinLabel`, `MidLabel`, `MaxLabel`).
+  For a parameter without a known scale, Encode and Decode fail or say so;
+  they never guess.
+- A selector's labels are `Labels`; its position k is encoded by
+  `EncodeLabel(label)` and read by `LabelAt(v)`, which picks the nearest.
+  One whose labels depend on the preset (`Dynamic`) has neither `Labels` nor a
+  known scale: the device sends its list with the block.
+
 ### Connecting
 
 - `Connect(ctx, transport, ...Option)`. Useful options:

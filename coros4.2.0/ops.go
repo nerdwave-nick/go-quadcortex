@@ -173,9 +173,10 @@ func (d *Device) SetBypass(ctx context.Context, c Cell, bypassed bool) error {
 }
 
 // SetParameter sets parameter index of the block at c to v
-// (protocol.md 9.4). Values are usually normalized to 0..1. It fails with
-// ErrInvalid if the slot is empty, the index is out of range or v is not a
-// finite number.
+// (protocol.md 9.4). v is a wire value, normally in 0..1; ParamInfo.Encode
+// and EncodeLabel make one from what the user sees. It fails with ErrInvalid
+// if the slot is empty, the index is out of range or v is not a finite
+// number.
 //
 // For a parameter with one value per scene (Param.PerScene), which scenes one
 // write changes is unconfirmed; the client assumes the active scene.
@@ -259,9 +260,7 @@ func (d *Device) SetOutputMuted(ctx context.Context, r Row, muted bool) error {
 }
 
 // SetNoiseGate switches row r's input noise gate on or off
-// (protocol.md 9.8). The polarity (1 = on) rests on the owner's account and
-// the unsaved-changes flag; it has not been checked by reading the preset
-// back on hardware.
+// (protocol.md 9.8). Both directions were confirmed on hardware.
 func (d *Device) SetNoiseGate(ctx context.Context, r Row, on bool) error {
 	return d.rowControl(ctx, "SetNoiseGate", r, false, noiseGateParam, on,
 		func(st State) bool { return st.NoiseGate(r) == on })

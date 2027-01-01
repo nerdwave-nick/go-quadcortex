@@ -116,3 +116,54 @@ func ExampleDevice_SetBypass() {
 	// Output:
 	// 2B/8 bypassed: true
 }
+
+func ExampleDevice_Catalogue() {
+	t, _ := openUnit()
+	ctx := context.Background()
+	dev, err := quadcortex.Connect(ctx, t)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer dev.Close()
+
+	cat, err := dev.Catalogue(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	cell := quadcortex.Cell{Row: quadcortex.Row2B, Column: 7}
+	block, _ := dev.State().Block(cell)
+	model, ok := cat.Model(block.Model)
+	if !ok {
+		log.Fatal("the unit doesn't describe this model")
+	}
+
+	threshold := model.Params[0]
+	fmt.Printf("%s %s: %v to %v %s\n", model.Name, threshold.Name, threshold.Min, threshold.Max, threshold.Unit)
+	v, err := threshold.Encode(-63) // -63 dB
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := dev.SetParameter(ctx, cell, threshold.Index, v); err != nil {
+		log.Fatal(err)
+	}
+
+	mode := model.Params[1]
+	if v, err = mode.EncodeLabel("Hard"); err != nil {
+		log.Fatal(err)
+	}
+	if err := dev.SetParameter(ctx, cell, mode.Index, v); err != nil {
+		log.Fatal(err)
+	}
+
+	block, _ = dev.State().Block(cell)
+	wire := block.Params[threshold.Index].Value
+	if db, ok := threshold.Decode(wire); ok {
+		fmt.Printf("%.4f on the wire is %.1f %s\n", wire, db, threshold.Unit)
+	}
+	label, _ := mode.LabelAt(block.Params[mode.Index].Value)
+	fmt.Println(mode.Name, label)
+	// Output:
+	// Test Gate THRESHOLD: -90 to 0 dB
+	// 0.4856 on the wire is -63.0 dB
+	// MODE Hard
+}

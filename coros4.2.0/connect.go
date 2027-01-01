@@ -152,12 +152,13 @@ func (d *Device) connectCortexControl(ctx context.Context, l *connectLog) error 
 		return err
 	}
 
-	// The model repository: large, read only because Cortex Control does.
+	// The model catalogue: large, kept unparsed for Device.Catalogue.
 	if err := l.step("read ModelRepo", func() (string, error) {
 		in, err := d.readOne(ctx, wire.TypeModelRepo, tm.connectReply)
 		if err != nil {
 			return "", err
 		}
+		d.keepCatalogue(in)
 		return describeReply(in), nil
 	}); err != nil {
 		return d.abandon(err)
