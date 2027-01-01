@@ -153,7 +153,6 @@ func gateChange(r quadcortex.Row, on bool) change {
 		what:    fmt.Sprintf("switch the noise gate of row %v's input %s", r, onOff(on)),
 		request: fmt.Sprintf("Grid UPDATE preset{chains{row:%d input_control{params{index:1 param_values{float_value:%d}}}}}", r, b2i(on)),
 		ack:     wire.TypeGrid,
-		note:    "the polarity (1 = on) rests on the owner's account; check the unit's screen",
 		show: func(st quadcortex.State) string {
 			return fmt.Sprintf("row %v noise gate: %s", r, onOff(st.NoiseGate(r)))
 		},
