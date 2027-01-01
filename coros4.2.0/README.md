@@ -141,9 +141,13 @@ db, ok := p.Decode(v)      // -63, but for the rounding of a float32
 Selectors have `Labels`, with `EncodeLabel` and `LabelAt`. The library never
 guesses: where the catalogue names a limit whose value isn't known, `Scaled`
 reports false, `Encode` fails and `Decode` returns false, and the parameter
-has only its wire value. The same goes for a selector whose labels depend on
-the preset (`Dynamic`), such as a sidechain source. `Settable` tells values from texts and meters.
+has only its wire value. `Settable` tells values from texts and meters.
 `ParseCatalogue` parses a payload without a unit.
+
+What a parameter that chooses a sidechain source offers depends on the preset
+(`Dynamic` in the catalogue), so the unit sends it with the block: it is in the
+state, as `Param.Sources`, with `EncodeSource` and `Source` to choose one and
+to read the choice.
 
 ## What is unconfirmed
 
