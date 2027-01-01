@@ -40,7 +40,8 @@
 // Parameters are numbered and their values run from 0 to 1. Device.Catalogue
 // returns what the unit itself knows about its block models: names, ranges,
 // units and labels. A ParamInfo converts between wire values and real ones,
-// where the scale is known.
+// where the scale is known. What a parameter that chooses a sidechain source
+// offers depends on the preset and is part of the state: Param.Sources.
 //
 // # Limits
 //

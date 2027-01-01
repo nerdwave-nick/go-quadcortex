@@ -1,6 +1,9 @@
 package quadcortex
 
 import (
+	"math"
+	"slices"
+
 	"github.com/nerdwave-nick/go-quadcortex/coros4.2.0/internal/pb"
 )
 
@@ -57,13 +60,66 @@ type Block struct {
 // into what the user sees.
 type Param struct {
 	Index int
-	// Value is the value in the active scene.
+	// Value is the value in the active scene. It and all Values are NaN for
+	// a moment when Sources changed and the client doesn't know what they
+	// are in the new list; it then reads them from the unit, and a
+	// BlockChanged follows.
 	Value float64
 	// PerScene reports whether the parameter has one value per scene (the
 	// device's scene_mode). When false, all entries of Values are equal.
 	PerScene bool
 	Values   [NumScenes]float64
+	// Sources is what a parameter that chooses a sidechain source offers in
+	// the preset as it is now, in the unit's order (protocol.md 7.9). It is
+	// nil for every other parameter. It is also nil if the unit hasn't sent
+	// the list; ParamInfo.Dynamic tells which parameters should have one.
+	Sources []Source
 }
+
+// Source is one entry of Param.Sources.
+type Source struct {
+	// Name is the unit's name for it, e.g. "Off" or "Input 1", or the name
+	// of a block. Names may repeat.
+	Name string
+	// IsBlock reports whether the source is a block of the preset, and Cell
+	// is then its place.
+	IsBlock bool
+	Cell    Cell
+}
+
+// EncodeSource returns the wire value that chooses Sources[k], for
+// SetParameter. It fails with ErrInvalid if there is no such entry.
+//
+// The value is a position, good only for the list it was made from, and the
+// list changes as blocks come and go: take the Param from a fresh State and
+// set the value right away. After a block was added or removed on the unit,
+// the new list takes about half a second to arrive (protocol.md 7.9); to be
+// sure, check after that time that Source still names the source you meant.
+func (p Param) EncodeSource(k int) (float64, error) {
+	if k < 0 || k >= len(p.Sources) {
+		return 0, invalidf("parameter %d has no source %d of %d", p.Index, k, len(p.Sources))
+	}
+	return float64(float32(float64(k) / p.lastSource())), nil
+}
+
+// Source returns the index in Sources of the source Value stands for, or
+// false if Value doesn't stand at an entry or there are none.
+func (p Param) Source() (int, bool) {
+	if len(p.Sources) == 0 || !(p.Value >= 0 && p.Value <= 1) {
+		return 0, false
+	}
+	at := p.Value * p.lastSource()
+	k := math.Round(at)
+	// Well above the rounding of a float32, well below the distance of a
+	// value that was made for a list of another length.
+	if math.Abs(at-k) > 1e-3 || int(k) >= len(p.Sources) {
+		return 0, false
+	}
+	return int(k), true
+}
+
+// lastSource returns the position at the wire value 1. A single entry is at 0.
+func (p Param) lastSource() float64 { return float64(max(len(p.Sources)-1, 1)) }
 
 // Block returns the block at c, or false if the slot is empty or c is not
 // on the grid.
@@ -136,6 +192,16 @@ type param struct {
 	known     bool
 	sceneMode bool
 	values    [NumScenes]float64
+	// sources is shared between grids: replace it, never modify it.
+	sources []Source
+	// stale is set when sources changed without a value for every scene.
+	// The values were made for another list, so they are gone (known is
+	// false) until the live preset is read anew (protocol.md 7.9).
+	stale bool
+}
+
+func (p *param) equal(q *param) bool {
+	return p.known == q.known && p.stale == q.stale && p.sceneMode == q.sceneMode && p.values == q.values && slices.Equal(p.sources, q.sources)
 }
 
 type bypass struct {
@@ -178,6 +244,18 @@ func (m *model) value(index int, s Scene) (float64, bool) {
 	return m.params[index].values[s], true
 }
 
+// stale reports whether the values of any parameter have to be read anew.
+func (g *grid) stale() bool {
+	for r := range g {
+		for c := range g[r].slots {
+			if slices.ContainsFunc(g[r].slots[c].params, func(p param) bool { return p.stale }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (g *grid) block(c Cell, s Scene) (Block, bool) {
 	m := &g[c.Row].slots[c.Column]
 	if m.id == 0 {
@@ -192,8 +270,14 @@ func (g *grid) block(c Cell, s Scene) (Block, bool) {
 		BypassPerScene: bp.sceneMode,
 	}
 	for i, p := range m.params {
-		if p.known {
-			b.Params = append(b.Params, Param{Index: i, Value: p.values[s], PerScene: p.sceneMode, Values: p.values})
+		if p.stale {
+			for i := range p.values {
+				p.values[i] = math.NaN() // of a copy
+			}
+		}
+		if p.known || p.stale {
+			// The caller may modify what it gets, so it gets its own list.
+			b.Params = append(b.Params, Param{Index: i, Value: p.values[s], PerScene: p.sceneMode, Values: p.values, Sources: slices.Clone(p.sources)})
 		}
 	}
 	return b, true
@@ -212,7 +296,7 @@ func sameBlock(a, b *grid, c Cell) bool {
 		return false
 	}
 	for i := range ma.params {
-		if ma.params[i] != mb.params[i] {
+		if !ma.params[i].equal(&mb.params[i]) {
 			return false
 		}
 	}
@@ -252,8 +336,9 @@ func (s *deviceState) rowViews() (v [NumRows]rowView) {
 }
 
 // apply updates the state from one device message and returns the events it
-// causes. ok is false when the message could not be applied, after which the
-// state should be re-read from the device (protocol.md 8.1).
+// causes. ok is false when the message could not be applied, or left values
+// unknown, after which the state should be re-read from the device
+// (protocol.md 7.9, 8.1).
 func (s *deviceState) apply(msg any, info applyInfo) (events []Event, ok bool) {
 	rowsBefore := s.rowViews()
 	defer func() {
@@ -349,7 +434,7 @@ func (s *deviceState) apply(msg any, info applyInfo) (events []Event, ok bool) {
 			return nil, false
 		}
 		s.grid = g
-		return append(events, blockEvents(old, g, &touched, s.scene, info.origin)...), true
+		return append(events, blockEvents(old, g, &touched, s.scene, info.origin)...), !g.stale()
 	}
 	return nil, true
 }
@@ -495,40 +580,89 @@ func (m *model) merge(src *pb.Model, scene Scene, full, control bool) bool {
 // merge applies one Param entry. One value is the value in the active scene
 // for a per-scene parameter, otherwise the value in every scene; eight values
 // are one per scene.
+//
+// An entry without a list of sources keeps the one there is. A list that
+// differs makes the values stale, unless the entry has one for every scene
+// (protocol.md 7.9).
 func (p *param) merge(src *pb.Param, scene Scene, full bool) bool {
 	if src.SceneMode != nil {
 		p.sceneMode = src.GetSceneMode()
 	}
+	relisted := false
+	if len(src.GetDynamicSteps()) > 0 {
+		if l := sources(src); !slices.Equal(l, p.sources) {
+			p.sources, relisted = l, true
+		}
+	}
+	got, all := false, false // a value, and one for every scene
 	vals := src.GetParamValues()
 	switch len(vals) {
 	case 0:
-		return true
 	case 1:
 		v, ok := paramValue(vals[0])
 		if !ok {
-			return true
+			break
 		}
+		got = true
 		if p.sceneMode && !full {
 			if !p.known {
 				p.values = [NumScenes]float64{v, v, v, v, v, v, v, v}
 			}
 			p.values[scene] = v
 		} else {
+			all = true
 			for i := range p.values {
 				p.values[i] = v
 			}
 		}
 	case NumScenes:
+		got, all = true, true
 		for i, pv := range vals {
 			if v, ok := paramValue(pv); ok {
 				p.values[i] = v
+			} else {
+				all = false
 			}
 		}
 	default:
 		return false
 	}
-	p.known = true
+	switch {
+	case all:
+		p.known, p.stale = true, false
+	case !full && (relisted || p.stale):
+		p.known, p.stale, p.values = false, true, [NumScenes]float64{}
+	case got:
+		p.known = true
+	}
 	return true
+}
+
+// sources returns the list in a Param's dynamic_steps and dynamic_metadata. An
+// entry without usable metadata is not a block.
+func sources(p *pb.Param) []Source {
+	places := p.GetDynamicMetadata()
+	out := make([]Source, len(p.GetDynamicSteps()))
+	for i, name := range p.GetDynamicSteps() {
+		out[i].Name = name
+		if i < len(places) {
+			out[i].Cell, out[i].IsBlock = parsePlace(places[i])
+		}
+	}
+	return out
+}
+
+// parsePlace parses a place on the grid as the device writes it, e.g. "R1 C5"
+// for wire row 0, column 4.
+func parsePlace(s string) (Cell, bool) {
+	if len(s) != 5 || s[0] != 'R' || s[2:4] != " C" {
+		return Cell{}, false
+	}
+	c := Cell{Row: Row(s[1] - '1'), Column: Column(s[4] - '1')} // out of range for anything but 1-4, 1-8
+	if !c.Valid() {
+		return Cell{}, false
+	}
+	return c, true
 }
 
 func paramValue(pv *pb.ParamValue) (float64, bool) {

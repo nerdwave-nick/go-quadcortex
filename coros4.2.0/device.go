@@ -71,7 +71,8 @@ type Device struct {
 	opSem   chan struct{} // one operation at a time
 
 	lastRx      atomic.Int64 // UnixNano of the last report received
-	refreshing  atomic.Bool
+	refreshing  atomic.Bool  // a goroutine is refreshing or pausing
+	refreshDue  atomic.Bool  // something happened that needs a refresh
 	dirtyReader atomic.Bool
 	ready       atomic.Bool // Connect has finished
 
@@ -263,21 +264,33 @@ func (d *Device) readState(ctx context.Context, types ...wire.Type) error {
 }
 
 // scheduleRefresh re-reads the state in the background after a push the
-// client couldn't apply (protocol.md 8.1).
+// client couldn't apply (protocol.md 8.1). One refresh serves every such push
+// that arrives before the live preset it reads; a later one gets another.
 func (d *Device) scheduleRefresh() {
+	d.refreshDue.Store(true)
 	if !d.refreshing.CompareAndSwap(false, true) {
 		return
 	}
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
-		defer d.refreshing.Store(false)
-		if err := d.Refresh(d.ctx); err != nil && d.ctx.Err() == nil {
-			d.log.Warn("quadcortex: refresh after unapplicable push failed", "err", err)
+		for {
+			for d.refreshDue.Swap(false) {
+				if err := d.Refresh(d.ctx); err != nil && d.ctx.Err() == nil {
+					d.log.Warn("quadcortex: refresh after unapplicable push failed", "err", err)
+				}
+				// Don't let a device that keeps sending something we don't
+				// understand turn into a stream of refreshes.
+				if d.sleep(d.ctx, d.cfg.timing.refreshPause) != nil {
+					return // the session ended
+				}
+			}
+			d.refreshing.Store(false)
+			// A push may have come in just before that and left it to us.
+			if !d.refreshDue.Load() || !d.refreshing.CompareAndSwap(false, true) {
+				return
+			}
 		}
-		// Don't let a device that keeps sending something we don't
-		// understand turn into a stream of refreshes.
-		_ = d.sleep(d.ctx, d.cfg.timing.refreshPause)
 	}()
 }
 
@@ -559,8 +572,10 @@ func (d *Device) dispatch(in *inbound) {
 	d.mu.Unlock()
 
 	if !ok {
-		d.log.Warn("quadcortex: push not understood; re-reading state", "msg", wire.Summary(in.typ, in.msg))
+		d.log.Warn("quadcortex: push not applied in full; re-reading state", "msg", wire.Summary(in.typ, in.msg))
 		d.scheduleRefresh()
+	} else if in.typ == wire.TypeRecallPreset && in.action == pb.MessageAction_UPDATE {
+		d.refreshDue.Store(false) // the whole live preset is newer than what was due
 	}
 	if in.typ == wire.TypeSetlistPosition && in.action == pb.MessageAction_UPDATE && !readReply {
 		// A preset was loaded. A recall made on the unit isn't followed by

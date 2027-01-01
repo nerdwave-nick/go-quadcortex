@@ -717,11 +717,9 @@ be missing.
   The formula gives 0.4856.
 - A selector with `n` labels stands at label `k` (from 0) at `v = k/(n-1)`
   (42 of 42 captured values).
-- A parameter with `dynamic="true"` lists 45 labels, but the device sends a list
-  of its own for the block, in `Param.dynamic_steps`: about 15 entries with
-  other names for the one observed (model 30002, parameter 21). How its wire
-  value relates to either list isn't known; the only captured value is 0. A
-  client MUST treat it as having neither labels nor a known scale.
+- A parameter with `dynamic="true"` lists 45 labels, but they are not the ones
+  that count: the device sends a list of its own (Section 7.9). In the
+  catalogue it has neither labels nor a known scale.
 - With `xValues` and `yValues`, interpolate linearly between the points. This
   follows from the attributes alone; no captured value proves it, so a client
   MUST say so.
@@ -745,6 +743,53 @@ Everything else is unknown: `MIN_`/`MAX_INPUT_TRIM`, and the skew `LOG_SKEW`.
 A client MUST
 NOT guess: such a parameter, and any with a constant not listed here, has no
 known scale and only its wire value.
+
+### 7.9 Sources a selector offers: `Param.dynamic_steps`
+
+For a parameter the catalogue marks `dynamic` (Section 7.8), which chooses a
+sidechain source, the device lists what can be chosen in the preset as it is
+now, in the `Param` itself:
+- `dynamic_steps`: the names, in order, such as `Off`, `Follow Input`,
+  `Input 1`, `Return 1/2`, `USB input 5`, then the blocks that can be a source,
+  by their names;
+- `dynamic_metadata`: one entry per name; empty, or for a block its place as
+  `R1 C5`: row 1–4 and column 1–8, so wire row 0 and column 4. Two blocks of
+  one name differ only here. A block is not offered itself: the list of the
+  one at wire row 1, column 3 had no `R2 C4`;
+- `dynamic_icons`: one entry per name, of no use to a client.
+
+**Value.** Entry `k` of `n`, from 0, is the wire value `k/(n-1)`. All ten
+sources chosen in E11, in a list of 22, were sent as `k/21`
+[E11 7.386–38.955 → Grid], and echoed.
+
+**When the list comes:**
+- with the live preset, for every such parameter in it
+  [E1 3.264 ← RecallPreset, E5 11.898 ←];
+- with a block that has one, when it is added, in the block's own `Grid` and
+  once more in a `Grid` with that parameter alone [E11 27.559, 27.637 ←];
+- for the blocks already there, when another block is added or removed, by the
+  host [E1 35.762, 56.706 ←] or on the unit [E4 40.067, 44.146 ←];
+- with the echo of some of the writes to it [E11 7.417, 31.746 ←].
+
+A `Param` without `dynamic_steps` leaves the list as it was. Such a `Grid` may
+carry the value along with the list; a client applies both together, for the
+value means a position in that list. What the device does to the value of a
+selector whose source is removed, or moves within the list, was not
+observed: a client MUST take the value and the list only as the device last
+sent them.
+
+A value means nothing without the list it was made for. When a list arrives
+that differs from the one held, and not with a value for every scene the
+parameter keeps one for, the client MUST NOT keep the other scenes' values:
+it reads the live preset anew (Section 7.5), as for any message it can't
+apply.
+
+**Writing during a change.** After a block is added or removed on the unit,
+the new lists came 0.57 s after the `UndoRedo` that announced the change
+[E4 39.498 ← UndoRedo, 40.067 ← Grid]. A source written in between is a
+position in a list that is about to change. A client that must be sure checks,
+once any such list would have arrived, that the value still stands for the
+source it meant.
 
 ## 8. Pushes
 
@@ -789,7 +834,8 @@ operated the unit directly. **The device pushed every change it made, all withou
 Every kind of change made on the unit that was tried arrived as a push:
 preset, scene, bypass, row output mute, block add and block removal.
 Parameter values arrived as part of scene switches. A direct parameter edit
-on the unit (turning a knob) was not captured. A client can track these
+on the unit (turning a knob) was not captured, but is pushed: the client of a
+running session had the new value without reading the preset anew [E10]. A client can track these
 kinds of change from pushes alone, without polling.
 
 A client that tracks state SHOULD:
@@ -1013,8 +1059,7 @@ A client SHOULD:
 1. **Changes made on the unit (mostly answered).** E4 and E5 show that preset,
    scene, bypass, row output mute, block add and block removal changes made
    on the unit are pushed during a session, without `request_id`
-   (Section 8.1). Only these kinds of change were observed. Still open:
-   - direct parameter edits on the unit;
+   (Section 8.1). E10 adds parameters turned by hand. Only these kinds of change were observed. Still open:
    - other edits (routing, I/O settings, global settings);
    - why one bypass change on the unit came with an `UndoRedo` and others
      without one.
@@ -1070,6 +1115,8 @@ A client SHOULD:
 | E7 | `qc -trace` write runs of this repository's client against the same unit, 2027-01-01: `scene G`/`H`, `bypass 2B/8 on`/`off` (also with `-request-id-base 1`), `mute 2B on`/`off`, `gate 2A off`/`on`, each confirmed on the unit's screen by the owner | client writes on hardware |
 | E8 | the owner's use of the library against the same unit through the `quad-cortex` lexmechanic, 2027-01-01 | Parameter writes and preset switching worked. The threshold of a noise gate (model 16003) at 2A/4 shows -63 dB at the wire value 0.486. |
 | E9 | the owner's reading of the unit's screen, 2027-01-01 | A row's output level goes from -40 dB, shown as "off", to +12 dB; the LEVEL of a cabinet from -40 to 6 dB. The level of an FX loop goes from -40 dB, shown as "OFF", to 0 dB for a send and to 12 dB for a return. |
+| E10 | the owner's use of the library against the same unit through the `quad-cortex` lexmechanic, its daemon holding one session, 2027-01-01 | A gate's threshold read -63 dB, and -33.76 dB after the owner turned the knob on the unit. |
+| E11 | fifth USB capture (Linux usbmon, pcap) of Cortex Control 4.2.0 on the same unit, 2027-01-01, begun during a session, about 47 s | The owner chose six sidechain sources for a compressor at wire row 1, column 3, removed it, added one of model 5034 in its place, chose four more, and removed it. |
 | E2 | `-trace` logs of four qcbypass sessions against the same unit, 2026-12-31: `disable`, `enable`, a status check, and an `enable` on an enabled block (`output`) | device behaviour toward a non-Cortex-Control host |
 
 The captures contain the unit's identity and the owner's library, so they are

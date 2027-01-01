@@ -96,9 +96,9 @@ type ParamInfo struct {
 	Hidden bool
 	// Dynamic marks a selector whose labels depend on the preset, such as
 	// one that chooses a sidechain source. The unit sends the list that
-	// applies with the block, and how the wire value relates to it isn't
-	// known (protocol.md 7.8). The catalogue's own list would mislead, so
-	// the parameter has no Labels, Steps or Default and isn't Scaled.
+	// applies with the block: see Param.Sources. If that is empty here, the
+	// unit hasn't sent it. The catalogue's own list would mislead, so the
+	// parameter has no Labels, Steps or Default and isn't Scaled.
 	Dynamic bool
 
 	scale scale

@@ -11,8 +11,9 @@ import (
 )
 
 // Catalogue is the unit's ModelRepo.xml (protocol.md 7.8), made up for tests.
-// It describes two models of the default presets, 4000 and 7000, and 7001, a
-// clone of 7000. Blocks have five parameters, one more than described here.
+// It describes two models of the default presets, 4000 and 7000, and two that
+// aren't in them: 7001, a clone of 7000, and 7100, whose parameter 1 chooses a
+// sidechain source. Blocks have five parameters, one more than described here.
 const Catalogue = `<?xml version="1.0" encoding="UTF-8"?>
 <Models>
   <Category id="1" name="Test Amps">
@@ -33,6 +34,10 @@ const Catalogue = `<?xml version="1.0" encoding="UTF-8"?>
     </Model>
     <Model id="7001" name="Test Gate Deluxe" tm="" clones="7000">
       <Parameter name="SENSITIVITY" type="float" replaces="0" min="-90" max="0" skew="0.6" defaultValue="-40" units="dB"/>
+    </Model>
+    <Model id="7100" name="Test Ducker" tm="">
+      <Parameter name="DEPTH" type="float" min="0" max="100" defaultValue="50" units="%"/>
+      <Parameter name="SOURCE" type="comboBox" min="0" max="2" defaultValue="0" steps="3" stepNames="A,B,C" dynamic="true"/>
     </Model>
   </Category>
 </Models>

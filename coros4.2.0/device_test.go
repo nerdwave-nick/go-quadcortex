@@ -591,6 +591,259 @@ func TestSetParameter(t *testing.T) {
 	})
 }
 
+// sidechain returns the parameter of the fake unit's sidechain model at c.
+func sidechain(t *testing.T, st quadcortex.State, c quadcortex.Cell) quadcortex.Param {
+	t.Helper()
+	b, ok := st.Block(c)
+	if !ok || b.Model != fakeqc.SidechainHash || len(b.Params) != 5 {
+		t.Fatalf("Block(%v) = %+v, %v", c, b, ok)
+	}
+	for i, p := range b.Params {
+		if (p.Sources != nil) != (i == fakeqc.SidechainParam) {
+			t.Errorf("parameter %d: sources %+v", i, p.Sources)
+		}
+	}
+	return b.Params[fakeqc.SidechainParam]
+}
+
+func TestSources(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := fakeqc.New(fakeqc.Options{Silent: true})
+		u.UnitAddBlock(0, 1, fakeqc.SidechainHash) // before the session
+		u.Set(func(o *fakeqc.Options) { o.Silent = false })
+		d := connect(t, u)
+		defer d.Close()
+
+		// With the live preset: three fixed sources and the five blocks.
+		first := sidechain(t, d.State(), cellEmpty)
+		last := quadcortex.Source{Name: "Block 7000", IsBlock: true, Cell: cellLast}
+		if n := len(first.Sources); n != 8 || first.Sources[0] != (quadcortex.Source{Name: "Off"}) || first.Sources[7] != last {
+			t.Errorf("sources = %+v", first.Sources)
+		}
+		if k, ok := first.Source(); k != 0 || !ok {
+			t.Errorf("Source = %d, %v", k, ok)
+		}
+
+		// The catalogue says that there is a list to expect.
+		cat, err := d.Catalogue(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, _ := cat.Model(fakeqc.SidechainHash)
+		for _, p := range m.Params {
+			if p.Dynamic != (p.Index == fakeqc.SidechainParam) {
+				t.Errorf("parameter %+v", p)
+			}
+		}
+
+		v, err := first.EncodeSource(7)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.SetParameter(t.Context(), cellEmpty, first.Index, v); err != nil {
+			t.Fatal(err)
+		}
+		if k, ok := sidechain(t, d.State(), cellEmpty).Source(); k != 7 || !ok {
+			t.Errorf("after the write: Source = %d, %v", k, ok)
+		}
+
+		// A block added elsewhere, itself with a list, changes this one.
+		events, stop := d.Subscribe()
+		defer stop()
+		changed := func() (cells []quadcortex.Cell) {
+			for _, ev := range drain(events) {
+				if bc, ok := ev.(quadcortex.BlockChanged); ok {
+					cells = append(cells, bc.Cell)
+				}
+			}
+			return cells
+		}
+		added := quadcortex.Cell{Row: quadcortex.Row2A, Column: 6}
+		if err := d.AddBlock(t.Context(), added, fakeqc.SidechainHash); err != nil {
+			t.Fatal(err)
+		}
+		if cells := changed(); !slices.Equal(cells, []quadcortex.Cell{added, cellEmpty}) {
+			t.Errorf("added: changes at %v", cells)
+		}
+		for cell, other := range map[quadcortex.Cell]quadcortex.Cell{cellEmpty: added, added: cellEmpty} {
+			p := sidechain(t, d.State(), cell)
+			has := func(c quadcortex.Cell) bool {
+				return slices.ContainsFunc(p.Sources, func(s quadcortex.Source) bool { return s.IsBlock && s.Cell == c })
+			}
+			if len(p.Sources) != 9 || !has(other) || has(cell) {
+				t.Errorf("%v: sources %+v", cell, p.Sources)
+			}
+		}
+
+		// Removed on the unit.
+		u.UnitRemoveBlock(2, 6)
+		if cells := changed(); !slices.Equal(cells, []quadcortex.Cell{added, cellEmpty}) {
+			t.Errorf("removed: changes at %v", cells)
+		}
+		if p := sidechain(t, d.State(), cellEmpty); !slices.Equal(p.Sources, first.Sources) {
+			t.Errorf("sources %+v, want %+v", p.Sources, first.Sources)
+		}
+
+		// Reading the same again changes nothing.
+		if err := d.Refresh(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if cells := changed(); cells != nil {
+			t.Errorf("refresh: changes at %v", cells)
+		}
+
+		// A selector without its list: nothing to choose, and no error.
+		u.Push(&pb.GridMessage{Action: pb.MessageAction_UPDATE, Preset: &pb.BinaryPreset{Chains: []*pb.Chain{{Row: proto.Uint32(2), Models: []*pb.Model{{
+			Column: proto.Uint32(6), Hash: proto.Uint32(fakeqc.SidechainHash),
+			Params: []*pb.Param{{Index: proto.Uint32(1), ParamValues: []*pb.ParamValue{{Value: &pb.ParamValue_FloatValue{}}}}},
+		}}}}}})
+		synctest.Wait()
+		if b := blockAt(d.State(), added); len(b.Params) != 1 || b.Params[0].Sources != nil || !m.Params[b.Params[0].Index].Dynamic {
+			t.Errorf("block = %+v", b)
+		}
+		checkHost(t, u)
+	})
+}
+
+// TestSourcesReread: lists that change without a value for every scene make
+// the client read the live preset, once for all of them (protocol.md 7.9).
+func TestSourcesReread(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := fakeqc.New(fakeqc.Options{SourcePerScene: true})
+		d := connect(t, u)
+		defer d.Close()
+		reads := func() int { return len(sent[*pb.RecallPresetMessage](u)) }
+		base := reads()
+		other := quadcortex.Cell{Row: quadcortex.Row1B, Column: 0}
+		if err := d.AddBlock(t.Context(), cellEmpty, fakeqc.SidechainHash); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Second)
+		if n := reads(); n != base {
+			t.Errorf("%d re-reads after a block whose list came with every value", n-base)
+		}
+		if err := d.AddBlock(t.Context(), other, fakeqc.SidechainHash); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Second)
+		if n := reads(); n != base+1 {
+			t.Errorf("%d re-reads after the first list changed, want 1", n-base)
+		}
+		// Choose the last source in scene A; the other scenes stay "Off".
+		for _, c := range []quadcortex.Cell{cellEmpty, other} {
+			p := sidechain(t, d.State(), c)
+			v, err := p.EncodeSource(len(p.Sources) - 2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := d.SetParameter(t.Context(), c, p.Index, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		base = reads()
+		check := func(when string) {
+			t.Helper()
+			for _, c := range []quadcortex.Cell{cellEmpty, other} {
+				p := sidechain(t, d.State(), c)
+				r, col := int(c.Row), int(c.Column)
+				if len(p.Sources) != 10 || !p.PerScene || p.Value != float64(u.Param(r, col, p.Index)) || p.Value == 0 || p.Values[1] != 0 {
+					t.Errorf("%s: %v: %+v", when, c, p)
+				}
+			}
+		}
+
+		// Both lists change at once.
+		events, stop := d.Subscribe()
+		defer stop()
+		u.UnitAddBlock(2, 6, 16005)
+		synctest.Wait()
+		check("after the re-read")
+		time.Sleep(10 * time.Second)
+		if n := reads(); n != base+1 {
+			t.Errorf("%d re-reads, want 1", n-base)
+		}
+		last := map[quadcortex.Cell]quadcortex.Block{}
+		for _, ev := range drain(events) {
+			if bc, ok := ev.(quadcortex.BlockChanged); ok {
+				last[bc.Cell] = bc.Block
+			}
+		}
+		if p := last[other].Params[fakeqc.SidechainParam]; p.Value == 0 || p.Value != p.Value || p.Values[1] != 0 {
+			t.Errorf("last event has %+v", p)
+		}
+
+		// Changes that come during the pause after a re-read get their own.
+		u.UnitRemoveBlock(2, 6)
+		synctest.Wait()
+		u.UnitAddBlock(2, 6, 18)
+		time.Sleep(10 * time.Second)
+		check("after the pause")
+		if n := reads(); n != base+3 {
+			t.Errorf("%d re-reads, want 3", n-base)
+		}
+
+		// While the unit doesn't answer, the values are unknown, not old.
+		u.Set(func(o *fakeqc.Options) { o.IgnoreReads = true })
+		u.UnitRemoveBlock(2, 6)
+		time.Sleep(5 * time.Second)
+		if p := sidechain(t, d.State(), cellEmpty); p.Value == p.Value || p.Values[1] == p.Values[1] || len(p.Sources) != 9 {
+			t.Errorf("no answer: %+v", p)
+		}
+		// The next change tries again.
+		u.Set(func(o *fakeqc.Options) { o.IgnoreReads = false })
+		u.UnitAddBlock(2, 6, 18)
+		time.Sleep(10 * time.Second)
+		check("after the failure")
+		checkHost(t, u)
+	})
+}
+
+// TestSourcesConcurrent: callers may use and modify what snapshots and events
+// give them while the unit changes the lists (run with -race).
+func TestSourcesConcurrent(t *testing.T) {
+	u := fakeqc.New(fakeqc.Options{})
+	d := connect(t, u)
+	defer d.Close()
+	if err := d.AddBlock(t.Context(), cellEmpty, fakeqc.SidechainHash); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for {
+				select {
+				case <-done:
+					return
+				default:
+				}
+				b, ok := d.State().Block(cellEmpty)
+				if !ok {
+					t.Error("no block")
+					return
+				}
+				p := b.Params[fakeqc.SidechainParam]
+				if n := len(p.Sources); (n != 8 && n != 9) || p.Sources[0].Name != "Off" {
+					t.Errorf("sources = %+v", p.Sources)
+					return
+				}
+				for i := range p.Sources {
+					p.Sources[i].Name = "mine"
+				}
+			}
+		})
+	}
+	for range 50 {
+		u.UnitAddBlock(2, 6, 16005)
+		u.UnitRemoveBlock(2, 6)
+	}
+	if err := d.Refresh(t.Context()); err != nil {
+		t.Error(err)
+	}
+	close(done)
+	wg.Wait()
+}
+
 func TestRowControls(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		u := fakeqc.New(fakeqc.Options{})

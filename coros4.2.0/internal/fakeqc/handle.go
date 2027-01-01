@@ -202,7 +202,7 @@ func (u *Unit) read(t wire.Type, rid uint64, hasRID bool) {
 	case wire.TypePresetDirty:
 		m = &pb.PresetDirtyMessage{Action: pb.MessageAction_UPDATE, IsDirty: u.dirty}
 	case wire.TypeRecallPreset:
-		m = &pb.RecallPresetMessage{Action: pb.MessageAction_UPDATE, Preset: proto.Clone(u.live).(*pb.BinaryPreset)}
+		m = &pb.RecallPresetMessage{Action: pb.MessageAction_UPDATE, Preset: u.livePreset()}
 	default:
 		var err error
 		if m, err = wire.NewMessage(t); err != nil {
@@ -320,7 +320,7 @@ func (u *Unit) recall(k presetKey, rid uint64) {
 	u.live = proto.Clone(p).(*pb.BinaryPreset)
 	u.scene = u.live.GetDefaultScene()
 	u.dirty = false
-	u.send(withID(&pb.RecallPresetMessage{Action: pb.MessageAction_UPDATE, Preset: proto.Clone(u.live).(*pb.BinaryPreset)}, rid))
+	u.send(withID(&pb.RecallPresetMessage{Action: pb.MessageAction_UPDATE, Preset: u.livePreset()}, rid))
 	u.send(withID(gridMsg(&pb.BinaryPreset{Chains: []*pb.Chain{{Row: proto.Uint32(0), OutPortid: proto.Uint32(0)}}}), rid))
 	u.send(withID(&pb.SceneMessage{Action: pb.MessageAction_UPDATE, SelectedScene: proto.Uint32(u.scene)}, rid))
 	u.send(withID(&pb.RecentsFavoritesMessage{Action: pb.MessageAction_DELETE}, rid))
@@ -434,6 +434,16 @@ func (u *Unit) addBlock(r, c int, hash uint32, rid uint64) {
 	for range 5 {
 		m.Params = append(m.Params, positionalParam(0.5))
 	}
+	if hash == SidechainHash {
+		p := positionalParam(0)
+		if u.opts.SourcePerScene {
+			p.SceneMode = proto.Bool(true)
+			for range 7 {
+				p.ParamValues = append(p.ParamValues, floatValue(0))
+			}
+		}
+		m.Params[SidechainParam] = p
+	}
 	u.live.Chains[r].Models[c] = m
 	cb := u.live.Bypass[r].ColBypass[c]
 	cb.SceneMode = proto.Bool(false)
@@ -448,6 +458,9 @@ func (u *Unit) addBlock(r, c int, hash uint32, rid uint64) {
 		for i, p := range full.Params {
 			p.Index = proto.Uint32(uint32(i))
 		}
+		if hash == SidechainHash {
+			u.fillSources(r, c, full.Params[SidechainParam])
+		}
 		bp := &pb.Bypass{Row: proto.Uint32(uint32(r)), ColBypass: []*pb.ColBypass{proto.Clone(cb).(*pb.ColBypass)}}
 		bp.ColBypass[0].Column = proto.Uint32(uint32(c))
 		u.send(withID(gridMsg(&pb.BinaryPreset{
@@ -455,11 +468,7 @@ func (u *Unit) addBlock(r, c int, hash uint32, rid uint64) {
 			Bypass: []*pb.Bypass{bp},
 		}), rid))
 	}
-	meta := &pb.Model{Column: proto.Uint32(uint32(c))}
-	for i := range 5 {
-		meta.Params = append(meta.Params, &pb.Param{Index: proto.Uint32(uint32(i)), DynamicSteps: []string{"low", "high"}})
-	}
-	u.send(withID(gridMsg(&pb.BinaryPreset{Chains: []*pb.Chain{{Row: proto.Uint32(uint32(r)), Models: []*pb.Model{meta}}}}), rid))
+	u.sendSources(rid)
 	u.sidechain()
 	u.send(&pb.ModelPresetMessage{Action: pb.MessageAction_UPDATE})
 	u.scheduleDirty()
@@ -501,6 +510,7 @@ func (u *Unit) removeBlock(r, c int, rid uint64, req *pb.GridMessage) {
 		echo.Action = pb.MessageAction_DELETE
 		u.send(withID(echo, rid))
 	}
+	u.sendSources(rid)
 	clearing := &pb.Model{Column: proto.Uint32(uint32(c))}
 	for i := range old.Params {
 		clearing.Params = append(clearing.Params, &pb.Param{Index: proto.Uint32(uint32(i)), ParamValues: []*pb.ParamValue{floatValue(0)}})
