@@ -173,9 +173,10 @@ func (d *Device) SetBypass(ctx context.Context, c Cell, bypassed bool) error {
 }
 
 // SetParameter sets parameter index of the block at c to v
-// (protocol.md 9.4). Values are usually normalized to 0..1. It fails with
-// ErrInvalid if the slot is empty, the index is out of range or v is not a
-// finite number.
+// (protocol.md 9.4). v is a wire value, normally in 0..1; ParamInfo.Encode
+// and EncodeLabel make one from what the user sees. It fails with ErrInvalid
+// if the slot is empty, the index is out of range or v is not a finite
+// number.
 //
 // For a parameter with one value per scene (Param.PerScene), which scenes one
 // write changes is unconfirmed; the client assumes the active scene.

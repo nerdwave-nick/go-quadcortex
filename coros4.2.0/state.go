@@ -53,7 +53,8 @@ type Block struct {
 }
 
 // Param is one block parameter. Values are as the device reports them,
-// usually normalized to 0..1.
+// usually normalized to 0..1; ParamInfo, from Device.Catalogue, turns them
+// into what the user sees.
 type Param struct {
 	Index int
 	// Value is the value in the active scene.

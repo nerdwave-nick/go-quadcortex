@@ -81,7 +81,9 @@ type Device struct {
 	calls    []*call
 	subs     map[*subscriber]struct{}
 	err      error // why the session ended
-	owns     bool  // whether the Device closes the transport
+	// catalogue parses the model catalogue once; nil until it was read.
+	catalogue func() (*Catalogue, error)
+	owns      bool // whether the Device closes the transport
 
 	endOnce   sync.Once
 	closeOnce sync.Once

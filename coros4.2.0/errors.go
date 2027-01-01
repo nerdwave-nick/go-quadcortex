@@ -33,6 +33,9 @@ var (
 	// state first.
 	ErrUnconfirmedWrite = errors.New("quadcortex: write outcome unknown")
 
+	// ErrCatalogue means the unit's model catalogue could not be parsed.
+	ErrCatalogue = errors.New("quadcortex: malformed model catalogue")
+
 	// ErrInvalid means an argument was rejected before anything was sent.
 	ErrInvalid = errors.New("quadcortex: invalid argument")
 )
