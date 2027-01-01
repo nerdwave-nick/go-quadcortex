@@ -121,7 +121,7 @@ func TestApplyGridEdgeCases(t *testing.T) {
 
 	// The same hash merges; parameters without values keep theirs.
 	s = base()
-	s.apply(gridMsg(&pb.BinaryPreset{Chains: []*pb.Chain{{Models: []*pb.Model{{Hash: proto.Uint32(7), Params: []*pb.Param{{DynamicSteps: []string{"a"}}}}}}}}), applyInfo{})
+	s.apply(gridMsg(&pb.BinaryPreset{Chains: []*pb.Chain{{Models: []*pb.Model{{Hash: proto.Uint32(7), Params: []*pb.Param{{Expression: proto.Int32(1)}}}}}}}), applyInfo{})
 	if b, _ := s.snapshot().Block(cell); b.Params[0].Value != float64(float32(0.1)) {
 		t.Errorf("metadata update lost the value: %+v", b.Params[0])
 	}

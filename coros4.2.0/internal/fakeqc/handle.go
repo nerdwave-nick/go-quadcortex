@@ -435,7 +435,14 @@ func (u *Unit) addBlock(r, c int, hash uint32, rid uint64) {
 		m.Params = append(m.Params, positionalParam(0.5))
 	}
 	if hash == SidechainHash {
-		m.Params[SidechainParam] = positionalParam(0)
+		p := positionalParam(0)
+		if u.opts.SourcePerScene {
+			p.SceneMode = proto.Bool(true)
+			for range 7 {
+				p.ParamValues = append(p.ParamValues, floatValue(0))
+			}
+		}
+		m.Params[SidechainParam] = p
 	}
 	u.live.Chains[r].Models[c] = m
 	cb := u.live.Bypass[r].ColBypass[c]

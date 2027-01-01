@@ -61,6 +61,10 @@ type Options struct {
 	IgnoreWrites bool
 	// IgnoreReads leaves READs unanswered.
 	IgnoreReads bool
+	// SourcePerScene makes the parameter of a new sidechain block keep one
+	// value per scene. When its list changes, the unit sends it with the
+	// active scene's value only.
+	SourcePerScene bool
 	// ModelRepo is the model_repo_payload the unit answers a ModelRepo READ
 	// with. Nil means PackCatalogue(Catalogue), and an empty slice a reply
 	// without a payload.

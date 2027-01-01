@@ -60,7 +60,10 @@ type Block struct {
 // into what the user sees.
 type Param struct {
 	Index int
-	// Value is the value in the active scene.
+	// Value is the value in the active scene. It and all Values are NaN for
+	// a moment when Sources changed and the client doesn't know what they
+	// are in the new list; it then reads them from the unit, and a
+	// BlockChanged follows.
 	Value float64
 	// PerScene reports whether the parameter has one value per scene (the
 	// device's scene_mode). When false, all entries of Values are equal.
@@ -85,9 +88,13 @@ type Source struct {
 }
 
 // EncodeSource returns the wire value that chooses Sources[k], for
-// SetParameter. It fails with ErrInvalid if there is no such entry. The value
-// is a position in this very list, which changes as blocks come and go: take
-// the Param from a fresh State, and set the value right away.
+// SetParameter. It fails with ErrInvalid if there is no such entry.
+//
+// The value is a position, good only for the list it was made from, and the
+// list changes as blocks come and go: take the Param from a fresh State and
+// set the value right away. After a block was added or removed on the unit,
+// the new list takes about half a second to arrive (protocol.md 7.9); to be
+// sure, check after that time that Source still names the source you meant.
 func (p Param) EncodeSource(k int) (float64, error) {
 	if k < 0 || k >= len(p.Sources) {
 		return 0, invalidf("parameter %d has no source %d of %d", p.Index, k, len(p.Sources))
@@ -187,10 +194,14 @@ type param struct {
 	values    [NumScenes]float64
 	// sources is shared between grids: replace it, never modify it.
 	sources []Source
+	// stale is set when sources changed without a value for every scene.
+	// The values were made for another list, so they are gone (known is
+	// false) until the live preset is read anew (protocol.md 7.9).
+	stale bool
 }
 
 func (p *param) equal(q *param) bool {
-	return p.known == q.known && p.sceneMode == q.sceneMode && p.values == q.values && slices.Equal(p.sources, q.sources)
+	return p.known == q.known && p.stale == q.stale && p.sceneMode == q.sceneMode && p.values == q.values && slices.Equal(p.sources, q.sources)
 }
 
 type bypass struct {
@@ -233,6 +244,18 @@ func (m *model) value(index int, s Scene) (float64, bool) {
 	return m.params[index].values[s], true
 }
 
+// stale reports whether the values of any parameter have to be read anew.
+func (g *grid) stale() bool {
+	for r := range g {
+		for c := range g[r].slots {
+			if slices.ContainsFunc(g[r].slots[c].params, func(p param) bool { return p.stale }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (g *grid) block(c Cell, s Scene) (Block, bool) {
 	m := &g[c.Row].slots[c.Column]
 	if m.id == 0 {
@@ -247,7 +270,12 @@ func (g *grid) block(c Cell, s Scene) (Block, bool) {
 		BypassPerScene: bp.sceneMode,
 	}
 	for i, p := range m.params {
-		if p.known {
+		if p.stale {
+			for i := range p.values {
+				p.values[i] = math.NaN() // of a copy
+			}
+		}
+		if p.known || p.stale {
 			// The caller may modify what it gets, so it gets its own list.
 			b.Params = append(b.Params, Param{Index: i, Value: p.values[s], PerScene: p.sceneMode, Values: p.values, Sources: slices.Clone(p.sources)})
 		}
@@ -308,8 +336,9 @@ func (s *deviceState) rowViews() (v [NumRows]rowView) {
 }
 
 // apply updates the state from one device message and returns the events it
-// causes. ok is false when the message could not be applied, after which the
-// state should be re-read from the device (protocol.md 8.1).
+// causes. ok is false when the message could not be applied, or left values
+// unknown, after which the state should be re-read from the device
+// (protocol.md 7.9, 8.1).
 func (s *deviceState) apply(msg any, info applyInfo) (events []Event, ok bool) {
 	rowsBefore := s.rowViews()
 	defer func() {
@@ -405,7 +434,7 @@ func (s *deviceState) apply(msg any, info applyInfo) (events []Event, ok bool) {
 			return nil, false
 		}
 		s.grid = g
-		return append(events, blockEvents(old, g, &touched, s.scene, info.origin)...), true
+		return append(events, blockEvents(old, g, &touched, s.scene, info.origin)...), !g.stale()
 	}
 	return nil, true
 }
@@ -550,44 +579,62 @@ func (m *model) merge(src *pb.Model, scene Scene, full, control bool) bool {
 
 // merge applies one Param entry. One value is the value in the active scene
 // for a per-scene parameter, otherwise the value in every scene; eight values
-// are one per scene. Likewise, an entry without a list of sources keeps the
-// one there is (protocol.md 7.9).
+// are one per scene.
+//
+// An entry without a list of sources keeps the one there is. A list that
+// differs makes the values stale, unless the entry has one for every scene
+// (protocol.md 7.9).
 func (p *param) merge(src *pb.Param, scene Scene, full bool) bool {
 	if src.SceneMode != nil {
 		p.sceneMode = src.GetSceneMode()
 	}
+	relisted := false
 	if len(src.GetDynamicSteps()) > 0 {
-		p.sources = sources(src)
+		if l := sources(src); !slices.Equal(l, p.sources) {
+			p.sources, relisted = l, true
+		}
 	}
+	got, all := false, false // a value, and one for every scene
 	vals := src.GetParamValues()
 	switch len(vals) {
 	case 0:
-		return true
 	case 1:
 		v, ok := paramValue(vals[0])
 		if !ok {
-			return true
+			break
 		}
+		got = true
 		if p.sceneMode && !full {
 			if !p.known {
 				p.values = [NumScenes]float64{v, v, v, v, v, v, v, v}
 			}
 			p.values[scene] = v
 		} else {
+			all = true
 			for i := range p.values {
 				p.values[i] = v
 			}
 		}
 	case NumScenes:
+		got, all = true, true
 		for i, pv := range vals {
 			if v, ok := paramValue(pv); ok {
 				p.values[i] = v
+			} else {
+				all = false
 			}
 		}
 	default:
 		return false
 	}
-	p.known = true
+	switch {
+	case all:
+		p.known, p.stale = true, false
+	case !full && (relisted || p.stale):
+		p.known, p.stale, p.values = false, true, [NumScenes]float64{}
+	case got:
+		p.known = true
+	}
 	return true
 }
 

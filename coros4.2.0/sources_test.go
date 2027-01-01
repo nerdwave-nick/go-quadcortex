@@ -76,12 +76,10 @@ func TestSourcesApply(t *testing.T) {
 			[]*pb.GridMessage{slotGrid(update, nil, listParam(nil, []string{"R1 C1"}))}, presetSources, 0.5, 1, 0},
 		{"same hash keeps the list",
 			[]*pb.GridMessage{slotGrid(update, proto.Uint32(7))}, presetSources, 0.5, 1, 0},
-		{"list alone",
-			[]*pb.GridMessage{slotGrid(update, nil, listParam([]string{"Off", "New"}, nil))}, two, 0.5, -1, 1},
 		{"same list again",
 			[]*pb.GridMessage{slotGrid(update, nil, listParam([]string{"Off", "In", "Amp"}, []string{"", "", "R1 C5"}, 0.5))}, presetSources, 0.5, 1, 0},
 		{"only a place differs",
-			[]*pb.GridMessage{slotGrid(update, nil, listParam([]string{"Off", "In", "Amp"}, []string{"", "", "R1 C6"}))},
+			[]*pb.GridMessage{slotGrid(update, nil, listParam([]string{"Off", "In", "Amp"}, []string{"", "", "R1 C6"}, 0.5))},
 			[]Source{{Name: "Off"}, {Name: "In"}, {Name: "Amp", IsBlock: true, Cell: Cell{Row1A, 5}}}, 0.5, 1, 1},
 		{"value and list together",
 			[]*pb.GridMessage{slotGrid(update, nil, listParam([]string{"Off", "New"}, nil, 1))}, two, 1, 1, 1},
@@ -131,6 +129,111 @@ func TestSourcesApply(t *testing.T) {
 	}
 }
 
+// A list that differs makes the values it comes without unknown, and the state
+// due for a re-read (protocol.md 7.9).
+func TestSourcesStale(t *testing.T) {
+	held := []string{"Off", "A", "B", "C", "D"}
+	longer := append(slices.Clone(held), "E")
+	all := []float32{0, 0.2, 0.4, 0.6, 0.8, 1, 0, 0.2}
+	same := func(v float64) (a [NumScenes]float64) {
+		for i := range a {
+			a[i] = v
+		}
+		return a
+	}
+	each := func(vs []float32) (a [NumScenes]float64) {
+		for i, v := range vs {
+			a[i] = float64(v)
+		}
+		return a
+	}
+	quarters := []float32{0, 0.25, 0.5, 0.75, 1, 0, 0.25, 0.5}
+	nan := same(math.NaN())
+	oneChanged := each(quarters)
+	oneChanged[SceneB] = 1
+	invalid := listParam(longer, nil, all...)
+	invalid.ParamValues[3] = &pb.ParamValue{Value: &pb.ParamValue_StringValue{StringValue: "x"}}
+	for _, tt := range []struct {
+		name     string
+		perScene bool
+		p        *pb.Param
+		want     [NumScenes]float64 // NaN: unknown, and due for a re-read
+	}{
+		{"per scene, one value", true, listParam(longer, nil, 0.2), nan},
+		{"per scene, all values", true, listParam(longer, nil, all...), each(all)},
+		{"per scene, all but one value", true, invalid, nan},
+		{"per scene, no value", true, listParam(longer, nil), nan},
+		{"per scene, same list, one value", true, listParam(held, nil, 1), oneChanged},
+		{"per scene, same list, no value", true, listParam(held, nil), each(quarters)},
+		{"per scene, same names at another place", true, listParam(held, []string{"", "R1 C1"}, 1), nan},
+		{"one for all, one value", false, listParam(longer, nil, 0.2), same(float64(float32(0.2)))},
+		{"one for all, no value", false, listParam(longer, nil), nan},
+		{"one for all, same list, one value", false, listParam(held, nil, 1), same(1)},
+		{"one for all, same list, no value", false, listParam(held, nil), same(0)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := sourceState(t)
+			s.scene = SceneB
+			values := quarters
+			if !tt.perScene {
+				values = quarters[:1]
+			}
+			base := listParam(held, nil, values...)
+			base.SceneMode = proto.Bool(tt.perScene)
+			if _, ok := s.apply(slotGrid(pb.MessageAction_UPDATE, nil, base), applyInfo{}); !ok {
+				t.Fatal("base not applied")
+			}
+			before := s.snapshot()
+
+			stale := math.IsNaN(tt.want[0])
+			check := func(ok bool, want [NumScenes]float64, stale bool) {
+				t.Helper()
+				ps := params(t, s.snapshot())
+				p := ps[1]
+				if ok == stale || len(ps) != 2 || p.Index != 1 || len(p.Sources) != len(tt.p.DynamicSteps) {
+					t.Errorf("applied %v, param %+v", ok, p)
+				}
+				for i, v := range p.Values {
+					if v != want[i] && !(math.IsNaN(v) && math.IsNaN(want[i])) {
+						t.Errorf("values %v, want %v", p.Values, want)
+						break
+					}
+				}
+				if k, ok := p.Source(); ok == stale || math.IsNaN(p.Value) != stale {
+					t.Errorf("value %v, Source = %d, %v", p.Value, k, ok)
+				}
+			}
+			evs, ok := s.apply(slotGrid(pb.MessageAction_UPDATE, nil, tt.p), applyInfo{})
+			check(ok, tt.want, stale)
+			old, wantEvents := params(t, before)[1], 1
+			if old.Values == tt.want && slices.Equal(old.Sources, params(t, s.snapshot())[1].Sources) {
+				wantEvents = 0
+			}
+			if len(evs) != wantEvents {
+				t.Errorf("%d events, want %d: %#v", len(evs), wantEvents, evs)
+			}
+			if !stale {
+				return
+			}
+
+			// The list once more, or anything else, doesn't bring them back.
+			again := listParam(tt.p.DynamicSteps, tt.p.DynamicMetadata)
+			evs, ok = s.apply(slotGrid(pb.MessageAction_UPDATE, nil, again), applyInfo{})
+			check(ok, nan, true)
+			if len(evs) != 0 {
+				t.Errorf("events %#v", evs)
+			}
+			if tt.perScene {
+				_, ok = s.apply(slotGrid(pb.MessageAction_UPDATE, nil, listParam(nil, nil, 1)), applyInfo{})
+				check(ok, nan, true)
+			}
+			// A value for every scene does.
+			_, ok = s.apply(slotGrid(pb.MessageAction_UPDATE, nil, listParam(nil, nil, 0, 0, 0, 0, 0, 0, 0, 0)), applyInfo{})
+			check(ok, same(0), false)
+		})
+	}
+}
+
 func TestSourcesMetadata(t *testing.T) {
 	block := func(r Row, c Column) Source { return Source{Name: "x", IsBlock: true, Cell: Cell{r, c}} }
 	none := Source{Name: "x"}
@@ -153,7 +256,7 @@ func TestSourcesMetadata(t *testing.T) {
 		{[]string{"R", "\x00\xff C\xff"}, []Source{none, none}},
 	} {
 		s := sourceState(t)
-		if _, ok := s.apply(slotGrid(pb.MessageAction_UPDATE, nil, listParam([]string{"x", "x"}, tt.metadata)), applyInfo{}); !ok {
+		if _, ok := s.apply(slotGrid(pb.MessageAction_UPDATE, nil, listParam([]string{"x", "x"}, tt.metadata, 0)), applyInfo{}); !ok {
 			t.Errorf("%q: not applied", tt.metadata)
 			continue
 		}

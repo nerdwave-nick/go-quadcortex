@@ -51,9 +51,11 @@ func (u *Unit) livePreset() *pb.BinaryPreset {
 func (u *Unit) sendSources(rid uint64) {
 	eachSidechain(u.live, func(r, c int, live *pb.Param) {
 		p := &pb.Param{Index: proto.Uint32(SidechainParam)}
-		for _, v := range live.ParamValues {
-			p.ParamValues = append(p.ParamValues, proto.Clone(v).(*pb.ParamValue))
+		v := live.ParamValues[0]
+		if live.GetSceneMode() {
+			v = live.ParamValues[u.scene]
 		}
+		p.ParamValues = []*pb.ParamValue{proto.Clone(v).(*pb.ParamValue)}
 		u.fillSources(r, c, p)
 		u.send(withID(gridMsg(&pb.BinaryPreset{Chains: []*pb.Chain{{
 			Row:    proto.Uint32(uint32(r)),
